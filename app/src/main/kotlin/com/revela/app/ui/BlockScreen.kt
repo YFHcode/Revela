@@ -256,7 +256,7 @@ private fun CodePage(task: Task, submit: suspend (code: String, new: String) -> 
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
-                when (task) {
+                if (busy) "One moment…" else when (task) {
                     Task.Create, Task.TurnOn -> "Turn on"
                     Task.Change -> "Change"
                     Task.TurnOff -> "Turn off"

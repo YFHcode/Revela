@@ -3,6 +3,7 @@ package com.revela.app
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
@@ -17,10 +18,8 @@ class BlockAlarm(private val context: Context, private val block: SiteBlock) {
 
     fun check() = if (block.state.value.on && !Permissions.hasSiteAccess(context)) warn() else cancel()
 
-    /** Android still counts the service as running at this moment. */
-    fun onServiceGone() {
-        if (block.state.value.on) warn()
-    }
+    /** Known here before Android's own list says so. */
+    fun onService(running: Boolean) = if (!running && block.state.value.on) warn() else cancel()
 
     fun cancel() = NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
 
@@ -50,5 +49,12 @@ class BlockAlarm(private val context: Context, private val block: SiteBlock) {
     private companion object {
         const val CHANNEL = "blocking"
         const val NOTIFICATION_ID = 7
+    }
+}
+
+/** Runs right after an update. */
+class UpdatedReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        (context.applicationContext as? RevelaApp)?.container?.blockAlarm?.check()
     }
 }

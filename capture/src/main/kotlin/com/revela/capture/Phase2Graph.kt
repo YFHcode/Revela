@@ -17,8 +17,8 @@ class Phase2Graph(
     val siteTracker: SiteTracker,
     /** False while the owner has paused observation. */
     val isEnabled: () -> Boolean = { true },
-    /** Android, the maker of the phone or the owner switched [SiteService] off. */
-    val onSiteServiceGone: () -> Unit = {},
+    /** [SiteService] was switched on, or off by Android, the maker of the phone or the owner. */
+    val onSiteService: (running: Boolean) -> Unit = {},
 )
 
 interface Phase2GraphOwner {

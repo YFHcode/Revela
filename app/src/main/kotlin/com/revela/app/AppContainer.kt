@@ -154,7 +154,7 @@ class AppContainer(
                 hasPermission = { Permissions.hasActivityRecognition(appContext) },
             ),
             siteTracker = SiteTracker({ database.siteDao() }) { settings.captureEnabled && settings.sitesEnabled },
-            onSiteServiceGone = blockAlarm::onServiceGone,
+            onSiteService = blockAlarm::onService,
         )
     }
 

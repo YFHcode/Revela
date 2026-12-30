@@ -91,9 +91,9 @@ class SiteBlock(private val prefs: SharedPreferences, private val now: () -> Lon
         change { putString(SALT, salt.hex()).putString(HASH, hash.hex()).remove(FAILS).remove(LOCKED_UNTIL) }
     }
 
-    /** Slow on purpose, against trying them all. */
+    /** Slows down trying them all. More rounds would keep the owner waiting on slow phones for little: a code is only digits. */
     private suspend fun hash(code: String, salt: ByteArray): ByteArray = withContext(Dispatchers.Default) {
-        SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(PBEKeySpec(code.toCharArray(), salt, 100_000, 256)).encoded
+        SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(PBEKeySpec(code.toCharArray(), salt, ROUNDS, 256)).encoded
     }
 
     private fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
@@ -107,6 +107,7 @@ class SiteBlock(private val prefs: SharedPreferences, private val now: () -> Lon
         private const val FAILS = "fails"
         private const val LOCKED_UNTIL = "locked_until"
         private const val OWN = "own_sites"
+        private const val ROUNDS = 20_000
         private const val FREE_TRIES = 5
 
         fun isCode(code: String): Boolean = code.length in 4..12 && code.all { it in '0'..'9' }

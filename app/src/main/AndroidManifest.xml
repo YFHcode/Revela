@@ -45,6 +45,13 @@
         </activity>
 
         <receiver android:name=".CheckInReceiver" android:exported="false" />
+
+        <!-- An update can leave the accessibility service switched off. -->
+        <receiver android:name=".UpdatedReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

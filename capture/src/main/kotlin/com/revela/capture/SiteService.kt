@@ -56,6 +56,7 @@ class SiteService : AccessibilityService() {
 
     override fun onServiceConnected() {
         connected = this
+        graph()?.onSiteService?.invoke(true)
         registerReceiver(newApps, IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply { addDataScheme("package") })
         scope.launch {
             block.state.collectLatest { state ->
@@ -99,7 +100,8 @@ class SiteService : AccessibilityService() {
         if (tracker == null && rules == null) return cover.hide()
         val root = rootInActiveWindow
         if (root == null) { // too busy to answer
-            if (retries-- > 0) lookIn(if (rules != null) BUSY_MS else RETRY_MS)
+            if (rules != null && retries > -PATIENCE) lookIn(if (retries > 0) BUSY_MS else RETRY_MS) else if (retries > 0) lookIn(RETRY_MS)
+            retries--
             return
         }
         val app = root.packageName?.toString().orEmpty()
@@ -175,7 +177,9 @@ class SiteService : AccessibilityService() {
         else -> privateTabs.mayBeOpen(browser)
     }
 
-    private fun tracker() = (applicationContext as? Phase2GraphOwner)?.phase2Graph?.siteTracker
+    private fun graph() = (applicationContext as? Phase2GraphOwner)?.phase2Graph
+
+    private fun tracker() = graph()?.siteTracker
 
     override fun onInterrupt() = Unit
 
@@ -183,7 +187,7 @@ class SiteService : AccessibilityService() {
         connected = null
         runCatching { unregisterReceiver(newApps) }
         cover.hide()
-        (applicationContext as? Phase2GraphOwner)?.phase2Graph?.onSiteServiceGone?.invoke()
+        graph()?.onSiteService?.invoke(false)
         return super.onUnbind(intent)
     }
 
@@ -200,6 +204,7 @@ class SiteService : AccessibilityService() {
 
         /** While sites are blocked. */
         private const val FAST_MS = 100L
+        private const val PATIENCE = 20
         private const val BUSY_MS = 400L
         private const val AGAIN_MS = 800L
         private const val MAX_RETRIES = 3
