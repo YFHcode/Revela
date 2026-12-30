@@ -17,7 +17,7 @@ import java.time.ZoneId
 import kotlin.random.Random
 
 /** Months of plausible raw events, including the duplicates older versions logged. */
-class SimulatedPhone(private val zone: ZoneId, private val now: LocalDateTime, private val days: Int, /** What the owner leaves out on a day, for an experiment. */ private val without: (LocalDate) -> Set<TestAction> = { emptySet() }) {
+class SimulatedPhone(private val zone: ZoneId, private val now: LocalDateTime, private val days: Int, /** Where the long evenings go. */ private val slidesInto: String = "com.google.android.youtube", /** What the owner leaves out on a day, for an experiment. */ private val without: (LocalDate) -> Set<TestAction> = { emptySet() }) {
 
     private val random = Random(3)
     private val launcher = "com.miui.home"
@@ -76,10 +76,10 @@ class SimulatedPhone(private val zone: ZoneId, private val now: LocalDateTime, p
                 t = t.plusSeconds(random.nextLong(8, 60))
                 add(t, EventType.APP_BACKGROUND, "com.whatsapp")
                 if (slide) {
-                    add(t, EventType.APP_FOREGROUND, "com.google.android.youtube")
+                    add(t, EventType.APP_FOREGROUND, slidesInto)
                     t = t.plusSeconds(random.nextLong(1300, 3000))
-                    add(t, EventType.APP_BACKGROUND, "com.google.android.youtube")
-                    if (random.nextDouble() < 0.5) answered(CheckInKind.MOOD, CheckInAnswer.WORSE, opened, "com.google.android.youtube")
+                    add(t, EventType.APP_BACKGROUND, slidesInto)
+                    if (random.nextDouble() < 0.5) answered(CheckInKind.MOOD, CheckInAnswer.WORSE, opened, slidesInto)
                     end = maxOf(end, date.atTime(23, 50).plusMinutes(random.nextLong(0, 100)))
                 }
                 add(t, EventType.SCREEN_OFF)

@@ -24,6 +24,14 @@ class RevelaNotificationListenerService : NotificationListenerService() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    override fun onListenerConnected() {
+        connected = this
+    }
+
+    override fun onListenerDisconnected() {
+        connected = null
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val owner = applicationContext as? Phase2GraphOwner ?: return
         val graph = owner.phase2Graph
@@ -97,11 +105,20 @@ class RevelaNotificationListenerService : NotificationListenerService() {
         .take(6).joinToString("") { "%02x".format(it) }
 
     override fun onDestroy() {
+        connected = null
         scope.cancel()
         super.onDestroy()
     }
 
     companion object {
         const val NOTIFICATION_WATERMARK = "notification.last_post"
+
+        @Volatile
+        private var connected: RevelaNotificationListenerService? = null
+
+        /** Whether [pkg] shows a notification of this [channel] right now; null without notification access. */
+        fun isShowing(pkg: String, channel: String): Boolean? = connected?.let { service ->
+            runCatching { service.activeNotifications.any { it.packageName == pkg && it.notification.channelId == channel } }.getOrNull()
+        }
     }
 }

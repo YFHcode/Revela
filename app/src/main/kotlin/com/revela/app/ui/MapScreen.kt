@@ -60,6 +60,7 @@ import com.revela.app.MapState
 import com.revela.app.Proof
 import com.revela.app.R
 import com.revela.core.db.InsightEntity
+import com.revela.core.model.Sites
 import com.revela.core.db.Verdict
 import com.revela.insights.Experiment
 import kotlin.math.abs
@@ -611,7 +612,7 @@ private fun Steps(loop: Loop, state: MapState, icon: (String) -> Bitmap?) {
             )
         }
         loop.returnSeconds?.let { Step("Next time", "you're back on the phone after ${formatDuration(it)}", null, "", icon) }
-        if (!loop.isCheck) Step("What it adds up to", "${formatDuration(loop.weekSeconds)} a week in $app this way", null, "", icon)
+        if (!loop.isCheck) Step("What it adds up to", "${formatDuration(loop.weekSeconds)} a week ${Sites.inside(loop.app, app)} this way", null, "", icon)
         loop.nightLater?.let { later ->
             val rest = loop.nightRestLess?.takeIf { it > 0 }?.let { ", and the phone rests ${formatDuration(it * 60)} less" } ?: ""
             Step("Your night", "evenings with $app end ${formatDuration(abs(later) * 60)} ${if (later > 0) "later" else "earlier"}$rest", null, "", icon)
@@ -632,7 +633,7 @@ private fun Step(title: String, text: String, pkg: String?, name: String, icon: 
         Spacer(Modifier.width(14.dp))
         Column {
             Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(text.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodyLarge)
+            Text(text.asSentence(), style = MaterialTheme.typography.bodyLarge)
         }
     }
 }

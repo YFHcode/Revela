@@ -1,6 +1,7 @@
 package com.revela.insights
 
 import com.revela.analysis.AppDayRow
+import com.revela.analysis.CheckInKind
 import com.revela.analysis.CommsEngine
 import com.revela.analysis.ContactDay
 import com.revela.analysis.ContactRef
@@ -10,6 +11,7 @@ import com.revela.analysis.Episodes
 import com.revela.analysis.HabitEngine
 import com.revela.analysis.HourRow
 import com.revela.analysis.InsightDraft
+import com.revela.analysis.InsightTypes
 import com.revela.analysis.MapEngine
 import com.revela.analysis.Night
 import com.revela.analysis.Nights
@@ -18,6 +20,7 @@ import com.revela.analysis.PlaceEngine
 import com.revela.analysis.PlaceRef
 import com.revela.analysis.SeriesBuilder
 import com.revela.analysis.SessionRow
+import com.revela.analysis.SiteHistory
 import com.revela.analysis.Stay
 import com.revela.analysis.TestAction
 import com.revela.analysis.WhyEngine
@@ -28,6 +31,7 @@ import com.revela.core.db.Verdict
 import com.revela.core.db.WatermarkEntity
 import com.revela.core.model.AppPackages
 import com.revela.core.model.DayKeys
+import com.revela.core.model.Sites
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -78,7 +82,12 @@ class AnalysisRunner(
                 .filterNot { AppPackages.isAlarmClock(it.appPkg) }
                 .map { SessionRow(it.appPkg, it.startTs, it.endTs) }
             val nights = Nights.find(sessions, zoneId)
-            val why = WhyEngine(appLabel, whyInput(sessions, nights, today, now, zoneId))
+            val signals = whyInput(sessions, nights, today, now, zoneId)
+            val why = WhyEngine(appLabel, signals)
+            val confirmed = db.insightDao().keysWith(Verdict.TRUE).toSet()
+            val rejected = db.insightDao().keysWith(Verdict.WRONG).toSet()
+            fun map(sessions: List<SessionRow>, nights: List<Night>) = MapEngine(appLabel)
+                .generate(MapEngine.Input(sessions, nights, todayKey, now, zoneId, confirmed, rejected, why::triggerOf))
             HabitEngine(appLabel).generate(
                 HabitEngine.Input(
                     days = days,
@@ -89,23 +98,48 @@ class AnalysisRunner(
                     todayKey = todayKey,
                     now = now,
                 ),
-            ) + MapEngine(appLabel).generate(
-                MapEngine.Input(
-                    sessions = sessions,
-                    nights = nights,
-                    todayKey = todayKey,
-                    now = now,
-                    zone = zoneId,
-                    confirmed = db.insightDao().keysWith(Verdict.TRUE).toSet(),
-                    rejected = db.insightDao().keysWith(Verdict.WRONG).toSet(),
-                    trigger = why::triggerOf,
-                ),
-            ) + why.generate()
+            ) + withSites(map(sessions, nights) + why.generate(), sessions, nights, signals, ::map)
         }
 
         InsightWriter(db).replaceFeed(drafts + peopleAndPlaces(todayKey, now), now)
         db.watermarkDao().upsert(WatermarkEntity(LAST_RUN_KEY, now))
         db.watermarkDao().upsert(WatermarkEntity(VERSION_KEY, RULES_VERSION))
+    }
+
+    /**
+     * Adds what is known about websites. They are looked at on their own, over the days on which
+     * they were recorded only: earlier days would all look like days without them.
+     */
+    private suspend fun withSites(
+        apps: List<InsightDraft>,
+        sessions: List<SessionRow>,
+        nights: List<Night>,
+        signals: WhyEngine.Input,
+        map: (List<SessionRow>, List<Night>) -> List<InsightDraft>,
+    ): List<InsightDraft> {
+        val from = sessions.firstOrNull()?.startTs ?: return apps
+        val history = SiteHistory(db.siteDao().since(from).map { it.toVisit() }, sessions, signals.zone)
+        if (history.firstDay == null) return apps
+        val split = history.split(sessions).filter { history.covers(DayKeys.dayKey(it.startTs, signals.zone)) }
+        val episodes = Episodes.build(split, signals.zone).filter { it.dayKey < signals.todayKey }
+        val byStart = episodes.associateBy { it.startTs }
+        val siteSignals = signals.copy(
+            episodes = episodes,
+            // The question named the browser; the answer is about the site that filled it.
+            checkIns = signals.checkIns.map { answer ->
+                val site = byStart[answer.aboutTs]?.takeIf { answer.kind == CheckInKind.MOOD && answer.app in AppPackages.READABLE_BROWSERS }
+                    ?.let { e -> e.visits.filter { Sites.isSite(it.appPkg) }.maxByOrNull { it.seconds } }
+                if (site == null) answer else answer.copy(app = site.appPkg)
+            },
+        )
+        fun names(draft: InsightDraft, key: String) = key in draft.dedupeKey
+        val sites = (map(split, nights.filter { history.covers(it.morning.minusDays(1).toString()) }) + WhyEngine(appLabel, siteSignals).generate())
+            .filter { names(it, Sites.key("")) || names(it, Sites.PRIVATE_BROWSING) }
+        val loops = sites.filter { it.type == InsightTypes.LOOP }.sortedByDescending { it.confidence }.take(MAX_SITE_LOOPS)
+        val found = sites.filter { it.type != InsightTypes.LOOP } + loops
+        // Once the sites are known, "the browser" no longer says anything.
+        val explained = found.map { it.type }.toSet()
+        return apps.filterNot { it.type in explained && AppPackages.READABLE_BROWSERS.any { browser -> names(it, browser) } } + found
     }
 
     private suspend fun whyInput(sessions: List<SessionRow>, nights: List<Night>, today: LocalDate, now: Long, zoneId: ZoneId): WhyEngine.Input {
@@ -188,5 +222,6 @@ class AnalysisRunner(
         const val LAST_RUN_KEY = "analysis.last_run"
         const val STALE_AFTER_MS = 60 * 60 * 1000L
         const val NIGHTS_DAYS = 125L
+        const val MAX_SITE_LOOPS = 3
     }
 }

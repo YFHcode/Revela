@@ -7,6 +7,7 @@ import com.revela.analysis.CheckInQuestion
 import com.revela.analysis.HourRow
 import com.revela.analysis.ExperimentEngine
 import com.revela.analysis.InsightTypes
+import com.revela.analysis.SessionRow
 import com.revela.analysis.TestDesign
 import com.revela.capture.AndroidUsageEventSource
 import com.revela.capture.CalendarCollector
@@ -17,6 +18,8 @@ import com.revela.capture.LocationCollector
 import com.revela.capture.Permissions
 import com.revela.capture.Phase2Graph
 import com.revela.capture.Phase2Scheduler
+import com.revela.capture.SiteService
+import com.revela.capture.SiteTracker
 import com.revela.capture.StepsCollector
 import com.revela.capture.UsageStatsCollector
 import com.revela.core.db.DatabaseFactory
@@ -25,6 +28,7 @@ import com.revela.core.db.HistoryImport
 import com.revela.core.db.InsightEntity
 import com.revela.core.db.RevelaDatabase
 import com.revela.core.db.RoomEventLog
+import com.revela.core.db.SiteEraser
 import com.revela.core.db.Verdict
 import com.revela.core.model.DayKeys
 import com.revela.insights.AnalysisRunner
@@ -35,6 +39,7 @@ import com.revela.insights.InsightsScheduler
 import com.revela.insights.llm.LlmConfig
 import com.revela.insights.llm.LlmGateway
 import com.revela.insights.llm.QueryEngine
+import com.revela.insights.toVisit
 import com.revela.pipeline.PipelineGraph
 import com.revela.pipeline.RollupRunner
 import com.revela.pipeline.RollupScheduler
@@ -142,6 +147,7 @@ class AppContainer(
                 signals = { database.daySignalDao() },
                 hasPermission = { Permissions.hasActivityRecognition(appContext) },
             ),
+            siteTracker = SiteTracker({ database.siteDao() }) { settings.captureEnabled && settings.sitesEnabled },
         )
     }
 
@@ -198,15 +204,48 @@ class AppContainer(
     val experimentsState: StateFlow<ExperimentsState?> by lazy {
         combine(
             database.experimentDao().all(), map.filterNotNull(), experiments.progress,
-            database.daySummaryDao().recent(ExperimentEngine.MIN_HISTORY_DAYS + 1),
-        ) { rows, map, progress, days ->
+            database.daySummaryDao().recent(ExperimentEngine.MIN_HISTORY_DAYS + 1), database.siteDao().firstTs(),
+        ) { rows, map, progress, days, sitesFrom ->
+            val siteDays = sitesFrom?.let { (System.currentTimeMillis() - it) / DAY_MS } ?: 0
             ExperimentsState(
                 progress = progress,
-                ideas = Ideas.from(map, rows.map(Experiment::of)),
+                ideas = Ideas.from(map, rows.map(Experiment::of), sitesKnown = siteDays > ExperimentEngine.MIN_HISTORY_DAYS),
                 finished = map.tests.reversed(),
                 daysToGo = (ExperimentEngine.MIN_HISTORY_DAYS + 1 - days.size).coerceAtLeast(0),
             )
         }.shared()
+    }
+
+    val sites: StateFlow<SitesState?> by lazy {
+        combine(now, database.siteDao().changes(), database.siteDao().ignored(), database.daySummaryDao().recent(1)) { now, _, ignored, _ ->
+            val zone = ZoneId.systemDefault()
+            val from = LocalDate.parse(DayKeys.dayKey(now, zone)).minusDays(HISTORY_DAYS)
+            SitesState.build(
+                sessions = database.sessionDao().since(from.toString()).map { SessionRow(it.appPkg, it.startTs, it.endTs) },
+                visits = database.siteDao().since(from.atStartOfDay(zone).toInstant().toEpochMilli()).map { it.toVisit() },
+                ignored = ignored, now = now, zone = zone, label = appInfo::label,
+            )
+        }.shared()
+    }
+
+    fun turnOffSites() {
+        settings.sitesEnabled = false
+        SiteService.turnOff()
+    }
+
+    fun deleteSites() = changeSites { SiteEraser(database).eraseAll() }
+
+    fun ignoreSite(host: String) = changeSites { SiteEraser(database).ignore(host) }
+
+    fun stopIgnoringSite(host: String) = changeSites { database.siteDao().stopIgnoring(host) }
+
+    private fun changeSites(change: suspend () -> Unit) {
+        scope.launch {
+            change()
+            phase2Graph.siteTracker.reset()
+            experiments.update(visible = true)
+            insightsGraph.analysisRunner.runOnce()
+        }
     }
 
     /** Records the owner's verdict, then lets the map take it into account. */
@@ -268,6 +307,7 @@ class AppContainer(
         appContext.deleteDatabase("revela.db")
         DbKeyManager(appContext).destroy()
         settings.wipe()
+        SiteService.turnOff()
         restart()
     }
 
@@ -289,5 +329,6 @@ class AppContainer(
 
     private companion object {
         const val HISTORY_DAYS = 28L
+        const val DAY_MS = 24 * 60 * 60 * 1000L
     }
 }

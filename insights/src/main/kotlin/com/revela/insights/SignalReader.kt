@@ -4,10 +4,14 @@ import com.revela.analysis.CheckIn
 import com.revela.analysis.CheckInAnswer
 import com.revela.analysis.CheckInKind
 import com.revela.analysis.Notice
+import com.revela.analysis.SiteVisit
 import com.revela.core.db.EventEntity
 import com.revela.core.db.RevelaDatabase
+import com.revela.core.db.SiteVisitEntity
 import com.revela.core.model.EventType
 import org.json.JSONObject
+
+fun SiteVisitEntity.toVisit() = SiteVisit(host, isPrivate, browser, startTs, endTs)
 
 /** Turns logged notifications and answers into what the engines read. */
 class SignalReader(private val db: RevelaDatabase) {

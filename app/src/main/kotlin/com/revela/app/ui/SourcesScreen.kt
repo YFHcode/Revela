@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -47,7 +48,7 @@ import com.revela.capture.StepsCollector
  * reaches the AI chat (§3.3).
  */
 @Composable
-fun SourcesScreen(container: AppContainer, onBack: () -> Unit) {
+fun SourcesScreen(container: AppContainer, onBack: () -> Unit, onOpenSites: () -> Unit) {
     val context = LocalContext.current
 
     var notif by remember { mutableStateOf(Permissions.hasNotificationAccess(context)) }
@@ -56,6 +57,7 @@ fun SourcesScreen(container: AppContainer, onBack: () -> Unit) {
     var calendar by remember { mutableStateOf(Permissions.hasCalendar(context)) }
     var steps by remember { mutableStateOf(Permissions.hasActivityRecognition(context)) }
     val stepsSupported = remember { StepsCollector.isSupported(context) }
+    var sites by remember { mutableStateOf(container.settings.sitesEnabled && Permissions.hasSiteAccess(context)) }
     var questions by remember { mutableStateOf(container.settings.questionsEnabled) }
     var askedToNotify by rememberSaveable { mutableStateOf(false) }
     var canNotify by remember { mutableStateOf(CheckIns.canNotify(context)) }
@@ -67,6 +69,7 @@ fun SourcesScreen(container: AppContainer, onBack: () -> Unit) {
         calendar = Permissions.hasCalendar(context)
         steps = Permissions.hasActivityRecognition(context)
         canNotify = CheckIns.canNotify(context)
+        sites = container.settings.sitesEnabled && Permissions.hasSiteAccess(context)
         if (Permissions.hasAnySampled(context) && container.settings.captureEnabled) Phase2Scheduler.ensureScheduled(context)
     }
 
@@ -163,6 +166,16 @@ fun SourcesScreen(container: AppContainer, onBack: () -> Unit) {
             )
         }
 
+        SourceCard(
+            title = "Websites",
+            granted = sites,
+            description = "Which sites you open in Chrome, private tabs included, and for how long, so that your map shows " +
+                "sites instead of \"Chrome\". Only site names, kept on this phone and never sent to the AI chat.",
+            actionLabel = "See how it works",
+            onAction = onOpenSites,
+            openLabel = "Open websites",
+        )
+
         Card(Modifier.padding(bottom = 24.dp)) {
             Column(Modifier.padding(16.dp)) {
                 SettingSwitch(
@@ -210,6 +223,8 @@ private fun SourceCard(
     description: String,
     actionLabel: String,
     onAction: () -> Unit,
+    /** Where to go once it is on. */
+    openLabel: String? = null,
 ) {
     Card {
         Column(Modifier.padding(16.dp)) {
@@ -233,6 +248,8 @@ private fun SourceCard(
                 Button(onClick = onAction, modifier = Modifier.fillMaxWidth()) {
                     Text(actionLabel)
                 }
+            } else openLabel?.let {
+                TextButton(onClick = onAction, contentPadding = PaddingValues(0.dp)) { Text(it) }
             }
         }
     }

@@ -1,6 +1,7 @@
 package com.revela.capture
 
 import android.Manifest
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.AppOpsManager
 import android.app.NotificationManager
 import android.content.ComponentName
@@ -9,6 +10,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PowerManager
 import android.os.Process
+import android.view.accessibility.AccessibilityManager
 
 object Permissions {
 
@@ -43,6 +45,13 @@ object Permissions {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val component = ComponentName(context, RevelaNotificationListenerService::class.java)
         return nm.isNotificationListenerAccessGranted(component)
+    }
+
+    /** Whether Android lets Revela see the browser's address bar. */
+    fun hasSiteAccess(context: Context): Boolean {
+        val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
+        return manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+            .any { it.resolveInfo.serviceInfo.packageName == context.packageName }
     }
 
     fun hasForegroundLocation(context: Context): Boolean =

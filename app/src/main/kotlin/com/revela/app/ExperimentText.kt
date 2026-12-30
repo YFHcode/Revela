@@ -6,6 +6,7 @@ import com.revela.analysis.TestOutcome
 import com.revela.analysis.TestResult
 import com.revela.analysis.TestVerdict
 import com.revela.app.ui.formatDuration
+import com.revela.core.model.Sites
 import com.revela.insights.ExperimentProgress
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -15,6 +16,8 @@ import kotlin.math.roundToInt
  * else in the app: only a randomised test can show it.
  */
 class ExperimentText(private val label: (String) -> String) {
+
+    private fun inside(app: String) = Sites.inside(app, label(app))
 
     fun question(d: TestDesign): String {
         val app = label(d.app)
@@ -44,7 +47,7 @@ class ExperimentText(private val label: (String) -> String) {
     fun measured(d: TestDesign): String = when (d.outcome) {
         TestOutcome.PICKUPS -> "how often you pick up the phone"
         TestOutcome.PHONE_TIME -> "your total time on the phone"
-        TestOutcome.APP_TIME -> "your time in ${label(d.target!!)}"
+        TestOutcome.APP_TIME -> "your time ${inside(d.target!!)}"
         TestOutcome.PHONE_DOWN -> "when you put the phone down for the night"
     }
 
@@ -70,8 +73,8 @@ class ExperimentText(private val label: (String) -> String) {
             null -> if (p.today < p.round.start) "Today, use the phone as you always do. Each morning Revela tells you what kind of day it is." else "The answer comes tomorrow, once last night can be counted."
             true -> when (d.action) {
                 TestAction.MUTE -> if (p.soFar == 0) "Nothing from $app has come through so far." else "${count(p.soFar, "notification")} came through so far today."
-                TestAction.EVENING -> if (p.soFar == 0) "You haven't opened it since then." else "${formatDuration(p.soFar.toDouble())} in $app since ${clock(d.fromMinute!!)}."
-                TestAction.CLOSED -> if (p.soFar == 0) "Kept so far." else "${formatDuration(p.soFar.toDouble())} in $app so far today."
+                TestAction.EVENING -> if (p.soFar == 0) "You haven't opened it since then." else "${formatDuration(p.soFar.toDouble())} ${inside(d.app)} since ${clock(d.fromMinute!!)}."
+                TestAction.CLOSED -> if (p.soFar == 0) "Kept so far." else "${formatDuration(p.soFar.toDouble())} ${inside(d.app)} so far today."
             }
             false -> if (d.action == TestAction.MUTE) {
                 if (p.soFar == 0) "If they're still off, turn them back on." else "They're coming through."
@@ -97,7 +100,7 @@ class ExperimentText(private val label: (String) -> String) {
                 TestAction.MUTE -> if (less) "$app notifications cause about $size a day" else "Muting $app makes you pick up the phone more: about $size a day"
                 TestAction.EVENING -> if (less) "$app in the evening keeps you on the phone $size later" else "Without $app in the evening, you stay on the phone $size later"
                 TestAction.CLOSED -> when (d.outcome) {
-                    TestOutcome.APP_TIME -> if (less) "$app causes about $size a day in ${label(d.target!!)}" else "Without $app, you spend $size more a day in ${label(d.target!!)}"
+                    TestOutcome.APP_TIME -> if (less) "$app causes about $size a day ${inside(d.target!!)}" else "Without $app, you spend $size more a day ${inside(d.target!!)}"
                     TestOutcome.PICKUPS -> if (less) "$app causes about $size a day" else "Without $app, you pick up the phone more: about $size a day"
                     else -> if (less) "$app adds about $size a day to your phone time" else "Without $app, you spend $size more a day on the phone"
                 }
@@ -134,7 +137,7 @@ class ExperimentText(private val label: (String) -> String) {
         val gain = when (d.outcome) {
             TestOutcome.PICKUPS -> "about $size fewer a day"
             TestOutcome.PHONE_DOWN -> "the phone goes down $size earlier"
-            TestOutcome.APP_TIME -> "about $size less in ${label(d.target!!)} a day"
+            TestOutcome.APP_TIME -> "about $size less ${inside(d.target!!)} a day"
             TestOutcome.PHONE_TIME -> "about $size less on the phone a day"
         }
         return "${todo(d)}: $gain"
@@ -160,7 +163,7 @@ class ExperimentText(private val label: (String) -> String) {
     fun name(outcome: TestOutcome, target: String? = null): String = when (outcome) {
         TestOutcome.PICKUPS -> "Pickups a day"
         TestOutcome.PHONE_TIME -> "Time on the phone a day"
-        TestOutcome.APP_TIME -> "Time in ${label(target!!)} a day"
+        TestOutcome.APP_TIME -> "Time ${inside(target!!)} a day"
         TestOutcome.PHONE_DOWN -> "Phone goes down at"
     }
 

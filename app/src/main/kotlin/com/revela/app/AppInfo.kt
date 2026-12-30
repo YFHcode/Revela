@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import androidx.core.graphics.drawable.toBitmap
 import com.revela.core.model.AppPackages
+import com.revela.core.model.Sites
 import java.util.concurrent.ConcurrentHashMap
 
 /** Names and icons of installed apps; the one place packages become something readable. */
@@ -14,7 +15,7 @@ class AppInfo(private val context: Context) {
     private val labels = ConcurrentHashMap<String, String>()
     private val icons = ConcurrentHashMap<String, Bitmap>()
 
-    fun label(pkg: String): String = labels.getOrPut(pkg) {
+    fun label(pkg: String): String = Sites.name(pkg) ?: labels.getOrPut(pkg) {
         runCatching {
             val pm = context.packageManager
             pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
@@ -22,7 +23,7 @@ class AppInfo(private val context: Context) {
     }
 
     /** Slow the first time; call off the main thread. Null for uninstalled apps. */
-    fun icon(pkg: String): Bitmap? = icons[pkg] ?: runCatching {
+    fun icon(pkg: String): Bitmap? = if (Sites.isSite(pkg)) null else icons[pkg] ?: runCatching {
         context.packageManager.getApplicationIcon(pkg).toBitmap(ICON_PX, ICON_PX)
     }.getOrNull()?.also { icons[pkg] = it }
 

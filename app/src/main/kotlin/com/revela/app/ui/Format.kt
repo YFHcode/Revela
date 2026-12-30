@@ -35,3 +35,6 @@ fun formatDay(dayKey: String): String = DAY_FORMAT.format(LocalDate.parse(dayKey
 fun formatHour(hour: Int): String = "%02d:00".format(Locale.US, hour % 24)
 
 fun weekdayShort(date: LocalDate): String = date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
+
+/** Starts with a capital, unless that would misspell a website. */
+fun String.asSentence(): String = if ('.' in substringBefore(' ').trimEnd('.', ',')) this else replaceFirstChar { it.uppercase() }

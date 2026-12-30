@@ -26,6 +26,8 @@ import androidx.room.RoomDatabase
         DaySignalEntity::class,
         ModeEntity::class,
         ExperimentEntity::class,
+        SiteVisitEntity::class,
+        IgnoredSiteEntity::class,
     ],
     version = RevelaDatabase.VERSION,
     exportSchema = true,
@@ -38,6 +40,7 @@ import androidx.room.RoomDatabase
         AutoMigration(from = 6, to = 7),
         AutoMigration(from = 7, to = 8),
         AutoMigration(from = 8, to = 9),
+        AutoMigration(from = 9, to = 10),
     ],
 )
 abstract class RevelaDatabase : RoomDatabase() {
@@ -55,8 +58,9 @@ abstract class RevelaDatabase : RoomDatabase() {
     abstract fun placeVisitDao(): PlaceVisitDao
     abstract fun daySignalDao(): DaySignalDao
     abstract fun experimentDao(): ExperimentDao
+    abstract fun siteDao(): SiteDao
 
     companion object {
-        const val VERSION = 9
+        const val VERSION = 10
     }
 }

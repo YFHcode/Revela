@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.revela.app.AppTime
 import com.revela.app.R
 import com.revela.app.TodayState
 import com.revela.core.db.InsightEntity
@@ -41,6 +42,9 @@ fun TodayScreen(
     icon: (String) -> Bitmap?,
     onOpenSettings: () -> Unit,
     onOpenInsights: () -> Unit,
+    /** Today's websites; null while they are not recorded. */
+    sites: List<AppTime>? = null,
+    onOpenSites: () -> Unit = {},
 ) {
     LazyColumn(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
@@ -82,6 +86,16 @@ fun TodayScreen(
         }
         if (state.apps.isNotEmpty()) {
             item { SectionCard("Most used today") { AppBars(state.apps, icon) } }
+        }
+        sites?.let {
+            item {
+                SectionCard("Websites today") {
+                    if (it.isEmpty()) Text("None so far.", style = MaterialTheme.typography.bodyMedium)
+                    AppBars(it.take(5), icon)
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(onClick = onOpenSites, contentPadding = PaddingValues(0.dp)) { Text("All websites") }
+                }
+            }
         }
         item { WeekCard(state) }
     }

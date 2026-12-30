@@ -45,6 +45,7 @@ enum class Screen(val back: Screen?, val tab: String? = null, val icon: Int = 0)
     Experiments(Map),
     Result(Experiments),
     Today(Map, "Today", R.drawable.ic_today),
+    Sites(Today),
     Insights(Map, "Insights", R.drawable.ic_insights),
     Rhythm(Map, "Rhythm", R.drawable.ic_rhythm),
     Ask(Map, "Ask", R.drawable.ic_ask),
@@ -62,6 +63,7 @@ fun RevelaRoot(container: AppContainer) {
     }
     var loopId by rememberSaveable { mutableLongStateOf(0L) }
     var testId by rememberSaveable { mutableLongStateOf(0L) }
+    var sitesFrom by rememberSaveable { mutableStateOf(Screen.Today) }
     val context = LocalContext.current
     val openNotifications = { pkg: String -> Experiments.openNotificationSettings(context, pkg) }
     val saved = rememberSaveableStateHolder() // keeps each tab's scroll position
@@ -71,8 +73,8 @@ fun RevelaRoot(container: AppContainer) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (screen != Screen.Onboarding) container.refresh()
     }
-    BackHandler(enabled = screen.back != null) { screen = screen.back!! }
-    val goBack = { screen = screen.back ?: Screen.Map }
+    val goBack = { screen = if (screen == Screen.Sites) sitesFrom else screen.back ?: Screen.Map }
+    BackHandler(enabled = screen.back != null, onBack = goBack)
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -154,6 +156,7 @@ fun RevelaRoot(container: AppContainer) {
                         val today by container.today.collectAsStateWithLifecycle()
                         val insights by container.insights.collectAsStateWithLifecycle()
                         val refreshing by container.refreshing.collectAsStateWithLifecycle()
+                        val sites by container.sites.collectAsStateWithLifecycle()
                         TodayScreen(
                             state = today,
                             topInsight = insights?.let(::topInsight),
@@ -162,6 +165,8 @@ fun RevelaRoot(container: AppContainer) {
                             icon = container.appInfo::icon,
                             onOpenSettings = { screen = Screen.Settings },
                             onOpenInsights = { screen = Screen.Insights },
+                            sites = sites?.today.orEmpty().takeIf { sites?.isEmpty == false },
+                            onOpenSites = { sitesFrom = Screen.Today; screen = Screen.Sites },
                         )
                     }
                     Screen.Insights -> {
@@ -186,7 +191,8 @@ fun RevelaRoot(container: AppContainer) {
                         onBack = goBack,
                         onOpen = { screen = it },
                     )
-                    Screen.Sources -> SourcesScreen(container, goBack)
+                    Screen.Sites -> SitesScreen(container, goBack)
+                    Screen.Sources -> SourcesScreen(container, goBack) { sitesFrom = Screen.Sources; screen = Screen.Sites }
                     Screen.ManageData -> ManageDataScreen(container, goBack)
                     Screen.Audit -> AuditScreen(container, goBack)
                     Screen.RawLog -> DebugLogScreen(container, goBack)

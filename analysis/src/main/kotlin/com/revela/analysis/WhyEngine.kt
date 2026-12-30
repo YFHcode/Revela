@@ -3,6 +3,7 @@ package com.revela.analysis
 import com.revela.core.model.AppPackages
 import com.revela.core.model.DayKeys
 import com.revela.core.model.DayType
+import com.revela.core.model.Sites
 import java.time.ZoneId
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -243,7 +244,7 @@ class WhyEngine(private val label: (String) -> String, private val input: Input)
             if (answers.size < 5 || top < answers.size * 0.6) return@mapNotNull null
             answers.size to draft(
                 InsightTypes.MOOD, app, 0.87,
-                "Long stays in ${label(app)} leave you ${if (worse > better) "worse" else "better"}",
+                "Long stays ${Sites.inside(app, label(app))} leave you ${if (worse > better) "worse" else "better"}",
                 "That's what you answered after $top of ${answers.size} of them.",
                 facts = mapOf("app" to app, "feeling" to if (worse > better) "worse" else "better"),
             )

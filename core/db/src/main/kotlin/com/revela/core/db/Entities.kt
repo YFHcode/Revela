@@ -257,6 +257,26 @@ data class ExperimentEntity(
 enum class ExperimentState { RUNNING, DONE, STOPPED }
 
 /**
+ * One stretch on one website. [host] is the name of the site and nothing more of
+ * its address; empty means the browser showed no site, or one the owner ignores,
+ * so that this time is known not to be missing. The chat has no access.
+ */
+@Entity(tableName = "site_visits", indices = [Index("end_ts")])
+data class SiteVisitEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val host: String,
+    @ColumnInfo(name = "is_private") val isPrivate: Boolean,
+    val browser: String,
+    @ColumnInfo(name = "start_ts") val startTs: Long,
+    /** Last time the site was seen there. */
+    @ColumnInfo(name = "end_ts") val endTs: Long,
+)
+
+/** A site the owner asked not to record. */
+@Entity(tableName = "ignored_sites")
+data class IgnoredSiteEntity(@PrimaryKey val host: String)
+
+/**
  * Audit log of every payload sent to the LLM API (D4/§3.3): the user can see
  * exactly what left the device. Rows are written before the request is made.
  */

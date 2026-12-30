@@ -29,6 +29,11 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean(KEY_CAPTURE_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_CAPTURE_ENABLED, value).apply()
 
+    /** Off until the owner asks for it; Android's own permission is needed as well. */
+    var sitesEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SITES_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_SITES_ENABLED, value).apply()
+
     var questionsEnabled: Boolean
         get() = prefs.getBoolean(KEY_QUESTIONS_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_QUESTIONS_ENABLED, value).apply()
@@ -66,6 +71,7 @@ class SettingsStore(context: Context) {
         private const val KEY_ONBOARDING_COMPLETE = "onboarding_complete"
         private const val KEY_OBSERVATION_START = "observation_start"
         private const val KEY_QUESTIONS_ENABLED = "questions_enabled"
+        private const val KEY_SITES_ENABLED = "sites_enabled"
         private const val KEY_ASKED = "questions_asked"
         private const val KEY_OPEN = "question_open"
         private const val KEY_PLAN_SHOWN = "plan_shown_for"

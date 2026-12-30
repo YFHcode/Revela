@@ -5,6 +5,7 @@ import com.revela.analysis.TestAction
 import com.revela.analysis.TestDesign
 import com.revela.analysis.TestOutcome
 import com.revela.core.model.AppPackages
+import com.revela.core.model.Sites
 import com.revela.insights.Experiment
 import org.json.JSONObject
 
@@ -16,7 +17,7 @@ object Ideas {
 
     private const val MAX = 4
 
-    fun from(map: MapState, experiments: List<Experiment>): List<Idea> {
+    fun from(map: MapState, experiments: List<Experiment>, /** Long enough to say what a usual day on a site is. */ sitesKnown: Boolean = true): List<Idea> {
         val findings = map.groups.flatMap { it.second }
         val pulls = map.loops.filter { !it.isCheck }
 
@@ -34,7 +35,7 @@ object Ideas {
             val from = ((facts.getInt("from") + 15) / 30 * 30).coerceIn(18 * 60, 23 * 60 + 30)
             Idea(TestDesign(TestAction.EVENING, facts.getString("app"), TestOutcome.PHONE_DOWN, fromMinute = from), finding.text.substringBefore('\n'))
         }
-        val doors = pulls.filter { it.entry != null && it.entry != it.app && !AppPackages.isEssential(it.entry) }
+        val doors = pulls.filter { (sitesKnown || !Sites.isSite(it.app)) && it.entry != null && it.entry != it.app && !AppPackages.isEssential(it.entry) }
             .map { Idea(TestDesign(TestAction.CLOSED, it.entry!!, TestOutcome.APP_TIME, target = it.app), it.finding.text.substringBefore('\n')) }
         val holds = map.loops.filter { !AppPackages.isEssential(it.app) }.map {
             val outcome = if (it.isCheck) TestOutcome.PICKUPS else TestOutcome.PHONE_TIME

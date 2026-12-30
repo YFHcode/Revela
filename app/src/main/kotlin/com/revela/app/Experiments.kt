@@ -11,6 +11,7 @@ import androidx.core.app.NotificationManagerCompat
 import com.revela.analysis.TestAction
 import com.revela.analysis.TestDesign
 import com.revela.core.model.DayKeys
+import com.revela.core.model.Sites
 import com.revela.insights.ExperimentProgress
 import com.revela.insights.ExperimentRunner
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -69,7 +70,8 @@ class Experiments(
         if (visible || progress?.isTestDay == null) manager.cancel(PLAN_ID)
         if (finished != null && !visible) {
             val back = if (finished.design.action == TestAction.MUTE) " If its notifications are still off, turn them back on, or leave them off if you liked it." else ""
-            notify(RESULT_ID, "Your experiment is done: ${text.verdict(finished.result?.verdict).lowercase()}", text.headline(finished.design, finished.result) + "." + back)
+            if (finished.design.isPrivate) notify(RESULT_ID, "Your experiment is done", "Open Revela to see the answer.")
+            else notify(RESULT_ID, "Your experiment is done: ${text.verdict(finished.result?.verdict).lowercase()}", text.headline(finished.design, finished.result) + "." + back)
         }
         if (progress?.isTestDay == null) return
         val at = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())
@@ -78,8 +80,13 @@ class Experiments(
         if (at.hour !in from..23 || settings.planShownFor == day) return
         settings.planShownFor = day
         // Usual days are announced too: otherwise the reminder itself would be part of the difference.
-        if (!visible) notify(PLAN_ID, text.planTitle(progress), if (progress.isTestDay == true) text.question(progress.experiment.design) else text.planDetail(progress))
+        if (visible) return
+        if (progress.experiment.design.isPrivate) notify(PLAN_ID, "Today's plan is ready", "Open Revela to see what kind of day it is.")
+        else notify(PLAN_ID, text.planTitle(progress), if (progress.isTestDay == true) text.question(progress.experiment.design) else text.planDetail(progress))
     }
+
+    /** Private browsing is not named where others may see it. */
+    private val TestDesign.isPrivate get() = listOfNotNull(app, target).any(Sites::isPrivate)
 
     private fun notify(id: Int, title: String, body: String) {
         if (!CheckIns.canNotify(context)) return // the map shows it instead

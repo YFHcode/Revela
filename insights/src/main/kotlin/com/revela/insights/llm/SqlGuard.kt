@@ -13,7 +13,7 @@ object SqlGuard {
     val ALLOWED_TABLES = setOf("day_summary", "usage_daily", "usage_hourly", "sessions")
 
     private val FORBIDDEN = Regex(
-        """\b(insert|update|delete|drop|alter|create|attach|detach|pragma|vacuum|reindex|replace|events|watermarks|entities|llm_audit|insights|comms_daily|place_daily|place_visits|day_signals|modes|experiments|recursive|room_master_table|android_metadata|load_extension|(?:sqlite|sqlcipher|pragma)_\w+)\b""",
+        """\b(insert|update|delete|drop|alter|create|attach|detach|pragma|vacuum|reindex|replace|events|watermarks|entities|llm_audit|insights|comms_daily|place_daily|place_visits|day_signals|modes|experiments|site_visits|ignored_sites|recursive|room_master_table|android_metadata|load_extension|(?:sqlite|sqlcipher|pragma)_\w+)\b""",
         RegexOption.IGNORE_CASE,
     )
     private val TABLE_REF = Regex("""(?i)\b(?:from|join)\s+([a-zA-Z_][a-zA-Z0-9_]*)""")

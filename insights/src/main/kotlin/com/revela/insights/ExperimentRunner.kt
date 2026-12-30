@@ -4,6 +4,7 @@ import com.revela.analysis.DayBook
 import com.revela.analysis.ExperimentEngine
 import com.revela.analysis.Nights
 import com.revela.analysis.SessionRow
+import com.revela.analysis.SiteHistory
 import com.revela.analysis.TestAction
 import com.revela.analysis.TestDay
 import com.revela.analysis.TestDesign
@@ -16,6 +17,7 @@ import com.revela.core.db.ExperimentState
 import com.revela.core.db.RevelaDatabase
 import com.revela.core.model.AppPackages
 import com.revela.core.model.DayKeys
+import com.revela.core.model.Sites
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -174,10 +176,15 @@ class ExperimentRunner(
     private suspend fun engine(experiment: Experiment): Pair<DayBook, ExperimentEngine> {
         val zoneId = zone()
         val from = experiment.rounds.first().start.minusDays(113)
-        val sessions = db.sessionDao().since(from.toString()).filterNot { AppPackages.isAlarmClock(it.appPkg) }
+        val used = db.sessionDao().since(from.toString()).filterNot { AppPackages.isAlarmClock(it.appPkg) }
             .map { SessionRow(it.appPkg, it.startTs, it.endTs) }
+        // An experiment on the browser itself needs it in one piece.
+        val sites = if (listOfNotNull(experiment.design.app, experiment.design.target).none(Sites::isSite)) null else {
+            SiteHistory(db.siteDao().since(from.atStartOfDay(zoneId).toInstant().toEpochMilli()).map { it.toVisit() }, used, zoneId)
+        }
+        val sessions = sites?.split(used) ?: used
         val notices = SignalReader(db).notices(from.atStartOfDay(zoneId).toInstant().toEpochMilli())
-        val book = DayBook(sessions, Nights.find(sessions, zoneId), notices, zoneId)
+        val book = DayBook(sessions, Nights.find(sessions, zoneId), notices, zoneId, sitesSeen = { sites == null || sites.covers(it) })
         val others = rows().filter { it.id != experiment.id }.flatMap { Experiment.of(it).testDays }.toSet()
         return book to ExperimentEngine(book, experiment.design, experiment.rounds, others)
     }

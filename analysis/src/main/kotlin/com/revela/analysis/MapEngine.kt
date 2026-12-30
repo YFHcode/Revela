@@ -3,6 +3,7 @@ package com.revela.analysis
 import com.revela.core.model.AppPackages
 import com.revela.core.model.DayKeys
 import com.revela.core.model.DayType
+import com.revela.core.model.Sites
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -179,7 +180,7 @@ class MapEngine(private val label: (String) -> String) {
             entry == app -> "You go straight to $name and stay" to
                 "$often you open it first and stay for ${InsightFormat.duration(stay)}."
             else -> "${label(entry)} leads you to $name" to
-                "$often you open ${label(entry)} first and end up in $name for ${InsightFormat.duration(stay)}."
+                "$often you open ${label(entry)} first and end up ${Sites.inside(app, name)} for ${InsightFormat.duration(stay)}."
         }
         val payload = mapOf(
             "kind" to kind.name.lowercase(),
@@ -252,7 +253,7 @@ class MapEngine(private val label: (String) -> String) {
             val (kind, entry, app) = found.route
             val name = when {
                 kind == Kind.CHECK -> "rechecking ${label(app)}"
-                entry == null || entry == app -> "long stays in ${label(app)}"
+                entry == null || entry == app -> "long stays ${Sites.inside(app, label(app))}"
                 else -> "${label(entry)} to ${label(app)}"
             }
             draft(

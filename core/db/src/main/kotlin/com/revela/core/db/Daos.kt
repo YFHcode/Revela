@@ -2,6 +2,7 @@ package com.revela.core.db
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import androidx.room.Upsert
@@ -186,6 +187,44 @@ interface DaySignalDao {
 }
 
 @Dao
+interface SiteDao {
+    @Insert
+    suspend fun insert(visit: SiteVisitEntity): Long
+
+    @Query("UPDATE site_visits SET end_ts = :endTs WHERE id = :id")
+    suspend fun extend(id: Long, endTs: Long)
+
+    @Query("SELECT * FROM site_visits WHERE end_ts >= :from ORDER BY start_ts")
+    suspend fun since(from: Long): List<SiteVisitEntity>
+
+    /** Changes whenever anything is recorded or deleted. */
+    @Query("SELECT COUNT(*) + TOTAL(end_ts) FROM site_visits")
+    fun changes(): Flow<Double>
+
+    @Query("SELECT MIN(start_ts) FROM site_visits")
+    fun firstTs(): Flow<Long?>
+
+    @Query("DELETE FROM site_visits")
+    suspend fun deleteAll()
+
+    /** The time stays known as spent in the browser; the site does not. */
+    @Query("UPDATE site_visits SET host = '', is_private = 0 WHERE host = :host")
+    suspend fun forget(host: String)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun ignore(site: IgnoredSiteEntity)
+
+    @Query("DELETE FROM ignored_sites WHERE host = :host")
+    suspend fun stopIgnoring(host: String)
+
+    @Query("SELECT host FROM ignored_sites ORDER BY host")
+    fun ignored(): Flow<List<String>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM ignored_sites WHERE host = :host)")
+    suspend fun isIgnored(host: String): Boolean
+}
+
+@Dao
 interface InsightDao {
     @Insert
     suspend fun insert(insight: InsightEntity): Long
@@ -213,6 +252,10 @@ interface InsightDao {
     /** Drop insights the latest analysis no longer supports; the user's pins and dismissals stay. */
     @Query("DELETE FROM insights WHERE dismissed = 0 AND pinned = 0 AND dedupe_key NOT IN (:current)")
     suspend fun deleteStale(current: List<String>)
+
+    /** Everything that names [text], pinned or not. */
+    @Query("DELETE FROM insights WHERE instr(dedupe_key, :text) OR instr(stat_payload, :text) OR instr(text, :text)")
+    suspend fun deleteNaming(text: String)
 
     @Query("SELECT * FROM insights WHERE dismissed = 0 ORDER BY pinned DESC, confidence DESC")
     fun feed(): Flow<List<InsightEntity>>
@@ -256,6 +299,9 @@ interface ExperimentDao {
 
     @Query("DELETE FROM experiments WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Query("DELETE FROM experiments WHERE app_pkg LIKE :key OR target_pkg LIKE :key")
+    suspend fun deleteAbout(key: String)
 
     @Query("SELECT * FROM experiments ORDER BY id")
     fun all(): Flow<List<ExperimentEntity>>

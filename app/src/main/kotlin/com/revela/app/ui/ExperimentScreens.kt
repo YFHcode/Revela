@@ -119,7 +119,7 @@ fun ExperimentsScreen(
                     Days(progress.round.start, progress.round.plan.size, progress.days, progress.today)
                     Spacer(Modifier.height(12.dp))
                     Fact("On test days", text.todo(progress.experiment.design))
-                    Fact("On usual days", text.usual(progress.experiment.design).replaceFirstChar { it.uppercase() })
+                    Fact("On usual days", text.usual(progress.experiment.design).asSentence())
                     Fact("Revela compares", text.measured(progress.experiment.design))
                     TextButton(onClick = { stopping = progress.experiment }, contentPadding = PaddingValues(0.dp)) { Text("Stop this experiment") }
                 }
@@ -223,7 +223,7 @@ private fun IdeaCard(idea: Idea, text: ExperimentText, onStart: (() -> Unit)?) {
 private fun Fact(name: String, value: String) {
     Column(Modifier.padding(bottom = 10.dp)) {
         Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodyLarge)
+        Text(value.asSentence(), style = MaterialTheme.typography.bodyLarge)
     }
 }
 

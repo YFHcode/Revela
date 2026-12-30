@@ -35,7 +35,9 @@ object AppPackages {
     )
 
     /** Apps opened to find something out: browsers, search, maps, assistants. */
-    fun isLookup(pkg: String): Boolean = pkg in LOOKUP
+    fun isLookup(pkg: String): Boolean = pkg in LOOKUP || Sites.isSite(pkg) && Sites.brand(pkg) in LOOKUP_SITES
+
+    private val LOOKUP_SITES = setOf("google", "bing", "duckduckgo", "ecosia", "qwant", "wikipedia", "maps", "translate", "gemini", "chatgpt", "claude", "perplexity")
 
     private val LOOKUP = setOf(
         "com.android.chrome", "org.mozilla.firefox", "com.brave.browser", "com.opera.browser",
@@ -44,6 +46,9 @@ object AppPackages {
         "com.google.android.apps.maps", "com.waze", "com.google.android.apps.translate",
         "com.openai.chatgpt", "com.anthropic.claude", "com.google.android.apps.bard", "org.wikipedia",
     )
+
+    /** Browsers built on Chrome's code, whose address bar Revela can read. The accessibility service names the same ones. */
+    val READABLE_BROWSERS = setOf("com.android.chrome", "com.chrome.beta", "org.chromium.chrome", "com.brave.browser", "com.microsoft.emmx")
 
     /** Apps nobody should be asked to leave closed for a day: people, work, money, getting around. */
     fun isEssential(pkg: String): Boolean = pkg !in SOCIAL && (isMessaging(pkg) || isLookup(pkg) || pkg in GOING ||
@@ -59,11 +64,22 @@ object AppPackages {
 
     /** What opening this app usually leads to in the world outside, as "to ...", or null. */
     fun decision(pkg: String): String? = when {
-        pkg in FOOD -> "order food"
-        pkg in SHOPPING -> "shop"
-        pkg in GOING -> "go somewhere"
+        pkg in FOOD || isSiteOf(pkg, FOOD_SITES) -> "order food"
+        pkg in SHOPPING || isSiteOf(pkg, SHOPPING_SITES) -> "shop"
+        pkg in GOING || isSiteOf(pkg, GOING_SITES) -> "go somewhere"
         else -> null
     }
+
+    private fun isSiteOf(key: String, brands: Set<String>) = Sites.isSite(key) && Sites.brand(key) in brands
+
+    private val FOOD_SITES = setOf("ubereats", "deliveroo", "glovoapp", "just-eat", "doordash", "grubhub", "wolt", "foodpanda", "talabat")
+
+    private val SHOPPING_SITES = setOf(
+        "amazon", "temu", "shein", "aliexpress", "ebay", "zalando", "vinted", "leboncoin", "jumia", "avito", "etsy",
+        "zara", "hm", "asos", "sephora", "fnac", "cdiscount", "decathlon", "backmarket", "marjanemall",
+    )
+
+    private val GOING_SITES = setOf("booking", "airbnb", "uber", "skyscanner", "blablacar", "oncf", "sncf-connect")
 
     private val FOOD = setOf(
         "com.ubercab.eats", "com.deliveroo.orderapp", "com.glovo", "com.justeat.app.fr", "com.justeat.app.uk",
@@ -104,11 +120,12 @@ object AppPackages {
     )
 
     /**
-     * Readable name for an app Android can no longer describe (uninstalled):
+     * Readable name for a site, or for an app Android can no longer describe (uninstalled):
      * the most specific part of the package, so "com.instagram.android" reads
      * "Instagram" and not "android".
      */
     fun fallbackName(pkg: String): String {
+        Sites.name(pkg)?.let { return it }
         KNOWN[pkg]?.let { return it }
         val parts = pkg.split('.')
         val part = parts.lastOrNull { it.lowercase() !in GENERIC } ?: parts.last()

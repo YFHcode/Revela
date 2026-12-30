@@ -25,7 +25,9 @@ Five tabs:
   - **Your manual** sums it all up on one page: triggers, traps, what the phone
     steers, what helps, what makes no difference
 - **Today** — screen time so far compared with a usual day at the same hour,
-  pickups, most used apps, and the past seven days
+  pickups, most used apps, and the past seven days. **Websites** (off until
+  turned on) shows the sites opened in Chrome: how long, when, and what comes
+  before and after. Sites from private tabs stay behind a tap
 - **Insights** — a short feed of findings you can check against your own life:
   this week against the last four, apps you picked up or dropped, when the
   phone goes down at night, heaviest weekday, weekend apps, busiest hours.
@@ -39,6 +41,13 @@ Five tabs:
   minutes and whenever the app opens. Optional signals, each with its own
   permission: notifications (app, sender, time, opened or swiped away), places,
   planned minutes per day from the calendar, and steps per day
+- `SiteService`, an accessibility service that hears from browsers only, reads the
+  site from the address bar. Android says when the browser was open, the recorded
+  visits say what was in it, and `SiteSplitter` puts the two together, so the map and
+  the experiments treat a site like an app. `SiteHistory` keeps to the days on which
+  sites were recorded: a day without recording is not a day without a site. Private tabs
+  are recognised by Chrome's badge up to version 159 and by its notification after that;
+  in doubt a site counts as private
 - Quick questions (`CheckIns`, at most five a day, can be turned off) add what no
   sensor knows: why you picked up the phone, how a long session left you, and
   your energy in the morning
@@ -71,8 +80,11 @@ the screens to `app/build/screens`.
 - All raw data stays on this device, encrypted at rest.
 - Only the chat uses the network, and only `api.openai.com`; CI enforces both.
   It sends your questions, app names and rows from the summary tables, never raw events,
-  contacts, places, notifications, calendar, steps, experiments or your answers. Every request is logged first, under Settings → What left
+  contacts, places, notifications, calendar, steps, websites, experiments or your answers. Every request is logged first, under Settings → What left
   the device. Without a key there is no network traffic at all.
+- Of websites only the name is kept (`reddit.com`), encrypted with the rest: no full
+  addresses, searches, page contents or typing. The chat has no access to them. One tap
+  deletes them all, or one site for good.
 - Message texts and calendar titles are never read.
 - No analytics, no telemetry, no accounts, no ads.
 

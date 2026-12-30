@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="site_service_label">Revela websites</string>
+    <string name="site_service_description">Notes which website is open in your browser, in private tabs too, and for how long. Only the name of the site is kept, on this phone. Searches, page contents and what you type are never saved.</string>
+</resources>

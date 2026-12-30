@@ -1,6 +1,7 @@
 package com.revela.analysis
 
 import com.revela.core.model.DayKeys
+import com.revela.core.model.Sites
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -106,7 +107,14 @@ data class TestResult(
 }
 
 /** What the phone's log says about single days, in the terms of an experiment. */
-class DayBook(sessions: List<SessionRow>, nights: List<Night>, notices: List<Notice>, private val zone: ZoneId) {
+class DayBook(
+    sessions: List<SessionRow>,
+    nights: List<Night>,
+    notices: List<Notice>,
+    private val zone: ZoneId,
+    /** Whether websites were recorded on a day; if not, their absence means nothing. */
+    private val sitesSeen: (String) -> Boolean = { true },
+) {
 
     private val episodes = Episodes.build(sessions, zone).groupBy { it.dayKey }
     private val nightAfter = nights.associateBy { it.morning.minusDays(1) }
@@ -119,10 +127,12 @@ class DayBook(sessions: List<SessionRow>, nights: List<Night>, notices: List<Not
         return when (outcome) {
             TestOutcome.PICKUPS -> today.size.toDouble()
             TestOutcome.PHONE_TIME -> today.sumOf { it.seconds }.toDouble()
-            TestOutcome.APP_TIME -> today.sumOf { it.secondsIn(target!!) }.toDouble()
+            TestOutcome.APP_TIME -> today.sumOf { it.secondsIn(target!!) }.toDouble().takeIf { isKnown(target!!, day) }
             TestOutcome.PHONE_DOWN -> nightAfter[day]?.downMinute
         }
     }
+
+    private fun isKnown(app: String, day: LocalDate) = !Sites.isSite(app) || sitesSeen(day.toString())
 
     fun notices(app: String, day: LocalDate): Int = noticeCounts[app]?.get(day.toString()) ?: 0
 
@@ -142,7 +152,8 @@ class DayBook(sessions: List<SessionRow>, nights: List<Night>, notices: List<Not
         if (episodes[day.toString()] == null) return null
         return when (design.action) {
             TestAction.MUTE -> notices(design.app, day).let { if (isTest) it <= maxOf(1.0, usualNotices * 0.25) else it > 0 || usualNotices < 3 }
-            TestAction.EVENING, TestAction.CLOSED -> !isTest || seconds(design.app, day, design.fromMinute) < SLIP_S
+            TestAction.EVENING, TestAction.CLOSED ->
+                if (!isKnown(design.app, day)) null else !isTest || seconds(design.app, day, design.fromMinute) < SLIP_S
         }
     }
 

@@ -14,6 +14,7 @@ class Phase2Graph(
     val locationCollector: LocationCollector,
     val calendarCollector: CalendarCollector,
     val stepsCollector: StepsCollector,
+    val siteTracker: SiteTracker,
     /** False while the owner has paused observation. */
     val isEnabled: () -> Boolean = { true },
 )
