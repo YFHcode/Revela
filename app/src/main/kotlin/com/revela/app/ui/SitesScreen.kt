@@ -44,6 +44,7 @@ import com.revela.analysis.SiteStat
 import com.revela.app.AppContainer
 import com.revela.app.SitesState
 import com.revela.capture.Permissions
+import com.revela.capture.SiteService
 import com.revela.core.model.Sites
 
 @Composable
@@ -52,11 +53,16 @@ fun SitesScreen(container: AppContainer, onBack: () -> Unit) {
     val state by container.sites.collectAsStateWithLifecycle()
     var wanted by remember { mutableStateOf(container.settings.sitesEnabled) }
     var allowed by remember { mutableStateOf(Permissions.hasSiteAccess(context)) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { allowed = Permissions.hasSiteAccess(context) }
+    var canTell by remember { mutableStateOf(SiteService.canTellPrivate(context)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        allowed = Permissions.hasSiteAccess(context)
+        canTell = SiteService.canTellPrivate(context)
+    }
 
     SitesContent(
         state = state,
         on = wanted && allowed,
+        canTellPrivate = canTell,
         onTurnOn = {
             container.settings.sitesEnabled = true
             wanted = true
@@ -87,6 +93,7 @@ fun SitesContent(
     onStopIgnoring: (String) -> Unit,
     onDeleteAll: () -> Unit,
     onBack: () -> Unit,
+    canTellPrivate: Boolean = true,
 ) {
     // Not saved: private names are hidden again as soon as the owner leaves.
     var showPrivate by remember { mutableStateOf(false) }
@@ -104,6 +111,15 @@ fun SitesContent(
         if (!on) item { SetUp(onTurnOn, onOpenAppInfo) }
         if (state == null) return@LazyColumn
 
+        if (on && !canTellPrivate) item {
+            SectionCard("Every site counts as private for now") {
+                Text(
+                    "Your version of Chrome only shows in a notification that private tabs are open, and Revela can't see it. " +
+                        "Allow notifications for Chrome in Android's settings, and Notifications for Revela under Settings, Choose signals.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
         if (state.open.isNotEmpty()) item {
             SectionCard("Last four weeks") { SiteList(state.open, state, showPrivate = false) { ignoring = it } }
         } else if (on) item {

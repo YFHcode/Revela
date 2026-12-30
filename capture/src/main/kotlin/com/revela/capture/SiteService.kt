@@ -1,7 +1,11 @@
 package com.revela.capture
 
+import android.Manifest
 import android.accessibilityservice.AccessibilityService
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -65,13 +69,10 @@ class SiteService : AccessibilityService() {
      */
     private fun isPrivate(browser: String, hasBadge: () -> Boolean): Boolean = when {
         hasBadge() -> true
-        browser == "com.android.chrome" && version(browser) in 1..LAST_WITH_BADGE -> false
+        alwaysHasBadge(this, browser) -> false
+        !mayNotify(this, browser) -> true // the notification would be missing whatever is open
         else -> RevelaNotificationListenerService.isShowing(browser, "incognito") ?: true
     }
-
-    private fun version(pkg: String): Int = runCatching {
-        packageManager.getPackageInfo(pkg, 0).versionName!!.substringBefore('.').toInt()
-    }.getOrDefault(0)
 
     private fun tracker() = (applicationContext as? Phase2GraphOwner)?.phase2Graph?.siteTracker
 
@@ -94,6 +95,18 @@ class SiteService : AccessibilityService() {
 
         @Volatile
         private var connected: SiteService? = null
+
+        private fun alwaysHasBadge(context: Context, browser: String): Boolean = browser == "com.android.chrome" && runCatching {
+            context.packageManager.getPackageInfo(browser, 0).versionName!!.substringBefore('.').toInt() <= LAST_WITH_BADGE
+        }.getOrDefault(false)
+
+        private fun mayNotify(context: Context, browser: String): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            context.packageManager.checkPermission(Manifest.permission.POST_NOTIFICATIONS, browser) == PackageManager.PERMISSION_GRANTED
+
+        /** Whether private tabs can be told from others in Chrome; if not, every site counts as private. */
+        fun canTellPrivate(context: Context): Boolean = "com.android.chrome".let {
+            alwaysHasBadge(context, it) || mayNotify(context, it) && Permissions.hasNotificationAccess(context)
+        }
 
         /** Gives the permission back to Android. */
         fun turnOff() {
