@@ -18,6 +18,7 @@ import com.revela.capture.LocationCollector
 import com.revela.capture.Permissions
 import com.revela.capture.Phase2Graph
 import com.revela.capture.Phase2Scheduler
+import com.revela.capture.SiteBlock
 import com.revela.capture.SiteService
 import com.revela.capture.SiteTracker
 import com.revela.capture.StepsCollector
@@ -95,6 +96,7 @@ class AppContainer(
                 if (settings.questionsEnabled || testing) pipelineGraph.rollupRunner.runOnce()
                 if (testing) experiments.update(visible = false)
                 checkIns.maybeAsk()
+                blockAlarm.check()
             },
         )
     }
@@ -106,6 +108,10 @@ class AppContainer(
     fun answer(question: CheckInQuestion, answer: CheckInAnswer?) {
         scope.launch { checkIns.answer(question, answer) }
     }
+
+    val siteBlock: SiteBlock by lazy { SiteBlock.of(appContext) }
+
+    val blockAlarm: BlockAlarm by lazy { BlockAlarm(appContext, siteBlock) }
 
     val experimentText = ExperimentText { appInfo.label(it) }
 
@@ -148,6 +154,7 @@ class AppContainer(
                 hasPermission = { Permissions.hasActivityRecognition(appContext) },
             ),
             siteTracker = SiteTracker({ database.siteDao() }) { settings.captureEnabled && settings.sitesEnabled },
+            onSiteServiceGone = blockAlarm::onServiceGone,
         )
     }
 
@@ -264,6 +271,7 @@ class AppContainer(
         if (!_refreshing.compareAndSet(expect = false, update = true)) return
         now.value = System.currentTimeMillis()
         checkIns.refresh()
+        blockAlarm.check()
         scope.launch {
             try {
                 experiments.load()
@@ -297,12 +305,17 @@ class AppContainer(
         restart()
     }
 
+    /** The code first: otherwise this would be the way around it. */
+    val canWipe: Boolean get() = !siteBlock.state.value.on
+
     /**
      * Full wipe (D6): stop all work, delete the encrypted database and its
      * key, clear preferences, then restart the process into a fresh install
      * state. Destructive by design — always behind a confirmation dialog.
      */
     fun fullWipeAndRestart() {
+        if (!canWipe) return
+        siteBlock.wipe()
         stopEverything()
         appContext.deleteDatabase("revela.db")
         DbKeyManager(appContext).destroy()

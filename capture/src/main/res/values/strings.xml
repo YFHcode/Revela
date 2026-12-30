@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="site_service_label">Revela websites</string>
-    <string name="site_service_description">Notes which website is open in your browser, in private tabs too, and for how long. Only the name of the site is kept, on this phone. Searches, page contents and what you type are never saved.</string>
+    <!-- SiteService recognises its own page in Android's settings by the first sentence. -->
+    <string name="site_service_description">Reads which website is open in your browser, in private tabs too. If you record websites, it notes their names and for how long they stay open, on this phone only. If you block betting and porn sites, it closes them, along with other browsers and the settings that would switch it off. Searches, page contents and what you type are never saved.</string>
+    <string name="site_service_own_page">Reads which website is open in your browser, in private tabs too.</string>
+    <string name="block_admin_label">Revela blocking</string>
+    <string name="block_admin_description">Keeps Revela from being removed while betting and porn sites are blocked.</string>
+    <string name="block_admin_explanation">This only keeps Revela from being removed or stopped while blocking is on. It gives Revela no control over your phone, and ends when you turn blocking off with your code.</string>
 </resources>

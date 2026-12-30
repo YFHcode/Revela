@@ -1,0 +1,6 @@
+# Missing upstream.
+mdjs.ma cotesport.ma cote-sport.ma sisal.ma loterie.ma sorec.ma casinozer.com madnix.com winoui.com unibet.fr winamax.fr betclic.fr
+parionssport.fdj.fr fdj.fr zebet.fr genybet.fr vbet.fr pokerstars.fr netbet.fr bwin.fr partypoker.fr olybet.fr feelingbet.fr
+# Web proxies, which show any site under their own address.
+croxyproxy.com croxyproxy.net croxyproxy.rocks croxy.network croxy.org blockaway.net proxysite.com proxyium.com kproxy.com hidester.com
+plainproxies.com 4everproxy.com proxfree.com unblockit.ist genmirror.com

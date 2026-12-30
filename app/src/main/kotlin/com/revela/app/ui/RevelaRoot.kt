@@ -50,6 +50,7 @@ enum class Screen(val back: Screen?, val tab: String? = null, val icon: Int = 0)
     Rhythm(Map, "Rhythm", R.drawable.ic_rhythm),
     Ask(Map, "Ask", R.drawable.ic_ask),
     Settings(Map),
+    Block(Settings),
     Sources(Settings),
     ManageData(Settings),
     Audit(Settings),
@@ -192,6 +193,7 @@ fun RevelaRoot(container: AppContainer) {
                         onOpen = { screen = it },
                     )
                     Screen.Sites -> SitesScreen(container, goBack)
+                    Screen.Block -> BlockScreen(container, goBack)
                     Screen.Sources -> SourcesScreen(container, goBack) { sitesFrom = Screen.Sources; screen = Screen.Sites }
                     Screen.ManageData -> ManageDataScreen(container, goBack)
                     Screen.Audit -> AuditScreen(container, goBack)

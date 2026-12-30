@@ -30,9 +30,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.revela.app.AppContainer
 import com.revela.capture.CaptureScheduler
 import com.revela.capture.Permissions
@@ -60,6 +62,7 @@ fun SettingsScreen(
     var currentModel by remember { mutableStateOf(container.llmConfig.model) }
     var modelMenuOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val block by container.siteBlock.state.collectAsStateWithLifecycle()
 
     fun testKeyAndLoadModels() {
         testing = true
@@ -124,6 +127,21 @@ fun SettingsScreen(
                 }
                 OutlinedButton(onClick = { onOpen(Screen.ManageData) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Places & contacts")
+                }
+            }
+        }
+
+        Card {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Blocked sites", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (block.on) "On. Betting and porn sites are blocked, and turning this off takes your code."
+                    else "Block betting and porn sites on Wi-Fi, mobile data and VPN, locked with a code.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(onClick = { onOpen(Screen.Block) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (block.on) "Open" else "Set up")
                 }
             }
         }
@@ -244,11 +262,20 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(12.dp))
+                if (block.on) {
+                    Text(
+                        "Turn off blocked sites with your code first.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                }
                 OutlinedButton(
                     onClick = { showWipeDialog = true },
+                    enabled = !block.on,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Wipe all data", color = MaterialTheme.colorScheme.error)
+                    Text("Wipe all data", color = if (block.on) Color.Unspecified else MaterialTheme.colorScheme.error)
                 }
             }
         }

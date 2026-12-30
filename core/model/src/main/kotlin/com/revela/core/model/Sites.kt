@@ -46,24 +46,36 @@ object Sites {
 
     private val HOST = Regex("""[\p{L}\p{N}]([\p{L}\p{N}-]*[\p{L}\p{N}])?(\.[\p{L}\p{N}]([\p{L}\p{N}-]*[\p{L}\p{N}])?)+""")
 
+    private const val SECURE = "https"
+
+    /** Only at the start: an address can carry another one further on. */
+    private val SCHEME = Regex("""^[A-Za-z][A-Za-z0-9+.-]*://""")
+
     /**
      * The site in an address bar, or null if it shows a search, a page of the browser
      * itself or nothing. The rest of the address is dropped here and goes nowhere.
      */
     fun fromAddress(text: String): String? {
-        val address = text.filterNot { Character.getType(it) == Character.FORMAT.toInt() }.trim()
-        if (address.any(Char::isWhitespace)) return null
-        val scheme = address.substringBefore("://", "").lowercase()
-        if (scheme !in setOf("", "http", "https")) return null
-        val host = address.substringAfter("://").takeWhile { it !in "/?#" }.substringAfterLast('@').substringBefore(':')
-            .lowercase().removeSuffix(".")
-        if (!HOST.matches(host)) return null
-        val parts = host.split('.')
-        val top = parts.last()
-        if (top.length < 2 || top.none(Char::isLetter)) return null // 192.168.0.1
-        val size = if (parts.size > 2 && top.length == 2 && parts[parts.size - 2] in SECOND_LEVEL) 3 else 2
+        val parts = fullHost(text)?.split('.') ?: return null
+        val size = if (parts.size > 2 && parts.last().length == 2 && parts[parts.size - 2] in SECOND_LEVEL) 3 else 2
         val site = parts.takeLast(size)
         val part = parts.dropLast(size).lastOrNull()
         return (if (site.first() == "google" && part in GOOGLE) listOf(part!!) + site else site).joinToString(".")
     }
+
+    /** Like [fromAddress], with everything that stands before the name of the site. */
+    internal fun fullHost(text: String): String? {
+        val address = clean(text)
+        if (address.any(Char::isWhitespace)) return null
+        val scheme = SCHEME.find(address)?.value.orEmpty()
+        if (scheme.lowercase() !in setOf("", "http://", "$SECURE://")) return null
+        val host = address.drop(scheme.length).takeWhile { it !in "/?#" }.substringAfterLast('@').substringBefore(':')
+            .lowercase().removeSuffix(".")
+        if (!HOST.matches(host)) return null
+        val top = host.substringAfterLast('.')
+        return host.takeIf { top.length >= 2 && top.any(Char::isLetter) } // not 192.168.0.1
+    }
+
+    /** Without the invisible marks browsers put around an address. */
+    internal fun clean(text: String): String = text.filterNot { Character.getType(it) == Character.FORMAT.toInt() }.trim()
 }

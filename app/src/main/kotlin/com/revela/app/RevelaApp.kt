@@ -41,6 +41,8 @@ class RevelaApp :
         super.onCreate()
         container = AppContainer(this)
 
+        container.blockAlarm.check()
+
         // Re-arm periodic work on every process start; KEEP makes re-arming a
         // no-op. Only once onboarding granted usage access, and not while the
         // user has paused capture.

@@ -8,6 +8,15 @@
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
 
+    <!-- Without this Android 11+ hides the other browsers, which are closed while sites are blocked. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="http" />
+        </intent>
+    </queries>
+
     <application>
         <service
             android:name="com.revela.capture.RevelaNotificationListenerService"
@@ -32,6 +41,21 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/site_service" />
         </service>
+
+        <!-- Off until the owner turns it on. No policies: it only keeps the app from being removed. -->
+        <receiver
+            android:name="com.revela.capture.BlockAdmin"
+            android:description="@string/block_admin_description"
+            android:exported="true"
+            android:label="@string/block_admin_label"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/block_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

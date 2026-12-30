@@ -195,7 +195,7 @@ private fun SetUp(onTurnOn: () -> Unit, onOpenAppInfo: () -> Unit) {
         }
         line("Revela reads the name of the site from Chrome's address bar, private tabs included, and notes how long it stays open.")
         line("It never saves the full address, your searches, what is on the page or anything you type. Site names stay on this phone, encrypted, and the AI chat can't see them.")
-        line("Android calls this permission Accessibility and warns that such an app can see your screen. Revela asks Android for browsers only, so it hears nothing from other apps.")
+        line("Android calls this permission Accessibility and warns that such an app can see your screen. Revela asks Android for browsers only, so it hears nothing from other apps. If you also use Blocked sites, it watches Android's settings too, so that blocking can't be switched off there.")
         line("1. Tap Turn on\n2. Open Downloaded apps (or Installed apps)\n3. Choose Revela websites and switch it on")
         Button(onClick = onTurnOn, modifier = Modifier.fillMaxWidth()) { Text("Turn on") }
         Spacer(Modifier.height(12.dp))

@@ -33,6 +33,8 @@ Five tabs:
   phone goes down at night, heaviest weekday, weekend apps, busiest hours.
   Each card names real apps and times, and most show the evidence as a chart
 - **Rhythm** — what a weekday and a weekend day look like, part by part
+- **Blocked sites** (Settings, off until turned on) — closes betting and porn sites, and
+  any others the owner adds, on every connection. Turning it on and off takes a code
 - **Ask** — optional chat over the summary tables, with your own OpenAI key
 
 ## How it works
@@ -48,6 +50,14 @@ Five tabs:
   sites were recorded: a day without recording is not a day without a site. Private tabs
   are recognised by Chrome's badge up to version 159 and by its notification after that;
   in doubt a site counts as private
+- Blocking works in `SiteService` too, on what the browser shows, so Wi-Fi, mobile data and
+  VPN make no difference. `SiteRules` compares the address with 1.3 million names that ship
+  in the app as hashes (`tools/blocklist/build.py` builds them), and with words such sites
+  carry in their names. While blocking is on the service also hears from other browsers, which
+  it closes because it can't check them, and from Android's settings, where it leaves the two
+  pages that would end the blocking. `SiteBlock` keeps a salted hash of the code; `BlockAdmin`,
+  a device admin without policies, keeps the app from being removed. What stays possible: safe
+  mode, a computer with USB debugging, a factory reset, and browsers built into other apps
 - Quick questions (`CheckIns`, at most five a day, can be turned off) add what no
   sensor knows: why you picked up the phone, how a long session left you, and
   your energy in the morning
@@ -85,6 +95,7 @@ the screens to `app/build/screens`.
 - Of websites only the name is kept (`reddit.com`), encrypted with the rest: no full
   addresses, searches, page contents or typing. The chat has no access to them. One tap
   deletes them all, or one site for good.
+- Blocking sites happens on the phone. Blocked sites are not recorded.
 - Message texts and calendar titles are never read.
 - No analytics, no telemetry, no accounts, no ads.
 
