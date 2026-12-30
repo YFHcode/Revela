@@ -235,6 +235,28 @@ data class InsightEntity(
 enum class Verdict { TRUE, WRONG }
 
 /**
+ * An experiment the owner chose to run. Not derived from anything: never rebuilt
+ * or cleared with the feed. The names belong to :analysis.
+ */
+@Entity(tableName = "experiments")
+data class ExperimentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "created_ts") val createdTs: Long,
+    val action: String,
+    @ColumnInfo(name = "app_pkg") val appPkg: String,
+    val outcome: String,
+    @ColumnInfo(name = "target_pkg") val targetPkg: String? = null,
+    @ColumnInfo(name = "from_minute") val fromMinute: Int? = null,
+    /** One line per two-week round: first day and the plan, drawn at the start. */
+    val rounds: String,
+    val state: ExperimentState = ExperimentState.RUNNING,
+    /** The latest answer, as JSON; null until the first round is over. */
+    val result: String? = null,
+)
+
+enum class ExperimentState { RUNNING, DONE, STOPPED }
+
+/**
  * Audit log of every payload sent to the LLM API (D4/§3.3): the user can see
  * exactly what left the device. Rows are written before the request is made.
  */

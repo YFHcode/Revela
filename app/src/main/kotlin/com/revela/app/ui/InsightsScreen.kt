@@ -128,6 +128,8 @@ fun FindingCard(
     finding: InsightEntity,
     onVerdict: (Verdict?) -> Unit,
     modifier: Modifier = Modifier,
+    /** What an experiment had to say about it. */
+    tested: @Composable (() -> Unit)? = null,
     menu: @Composable () -> Unit = {},
 ) {
     val chart = remember(finding.statPayload) { parseChart(finding.statPayload) }
@@ -136,6 +138,10 @@ fun FindingCard(
         Row {
             Column(Modifier.weight(1f)) { InsightText(finding) }
             menu()
+        }
+        tested?.let {
+            Spacer(Modifier.height(12.dp))
+            it()
         }
         if (types.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))

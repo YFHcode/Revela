@@ -45,6 +45,18 @@ object AppPackages {
         "com.openai.chatgpt", "com.anthropic.claude", "com.google.android.apps.bard", "org.wikipedia",
     )
 
+    /** Apps nobody should be asked to leave closed for a day: people, work, money, getting around. */
+    fun isEssential(pkg: String): Boolean = pkg !in SOCIAL && (isMessaging(pkg) || isLookup(pkg) || pkg in GOING ||
+        NEEDED.any { it in pkg.lowercase() })
+
+    /** They carry messages, but are mostly opened to scroll. */
+    private val SOCIAL = setOf("com.instagram.android", "com.snapchat.android", "com.discord")
+
+    private val NEEDED = listOf(
+        "dialer", "incallui", "contacts", "camera", "settings", "mail", ".gm", "outlook", "bank", "wallet", "authenticator",
+        "calendar", "health",
+    )
+
     /** What opening this app usually leads to in the world outside, as "to ...", or null. */
     fun decision(pkg: String): String? = when {
         pkg in FOOD -> "order food"

@@ -5,7 +5,9 @@ import android.content.Intent
 import com.revela.analysis.CheckInAnswer
 import com.revela.analysis.CheckInQuestion
 import com.revela.analysis.HourRow
+import com.revela.analysis.ExperimentEngine
 import com.revela.analysis.InsightTypes
+import com.revela.analysis.TestDesign
 import com.revela.capture.AndroidUsageEventSource
 import com.revela.capture.CalendarCollector
 import com.revela.capture.CaptureGraph
@@ -26,6 +28,8 @@ import com.revela.core.db.RoomEventLog
 import com.revela.core.db.Verdict
 import com.revela.core.model.DayKeys
 import com.revela.insights.AnalysisRunner
+import com.revela.insights.Experiment
+import com.revela.insights.ExperimentRunner
 import com.revela.insights.InsightsGraph
 import com.revela.insights.InsightsScheduler
 import com.revela.insights.llm.LlmConfig
@@ -46,6 +50,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -81,10 +86,10 @@ class AppContainer(
                 eventLog = eventLog,
             ),
             afterCapture = {
-                if (settings.questionsEnabled) {
-                    pipelineGraph.rollupRunner.runOnce()
-                    checkIns.maybeAsk()
-                }
+                val testing = experiments.isRunning()
+                if (settings.questionsEnabled || testing) pipelineGraph.rollupRunner.runOnce()
+                if (testing) experiments.update(visible = false)
+                checkIns.maybeAsk()
             },
         )
     }
@@ -95,6 +100,26 @@ class AppContainer(
 
     fun answer(question: CheckInQuestion, answer: CheckInAnswer?) {
         scope.launch { checkIns.answer(question, answer) }
+    }
+
+    val experimentText = ExperimentText { appInfo.label(it) }
+
+    val experiments: Experiments by lazy {
+        Experiments(appContext, settings, { experimentRunner }, experimentText)
+    }
+
+    private val experimentRunner by lazy { ExperimentRunner(database) }
+
+    fun startExperiment(design: TestDesign) {
+        scope.launch { experiments.start(design) }
+    }
+
+    fun goOnWithExperiment(id: Long) {
+        scope.launch { experiments.goOn(id) }
+    }
+
+    fun stopExperiment(id: Long) {
+        scope.launch { experiments.stop(id) }
     }
 
     val phase2Graph: Phase2Graph by lazy {
@@ -165,8 +190,22 @@ class AppContainer(
     val markedWrong: StateFlow<List<InsightEntity>?> by lazy { database.insightDao().markedWrong().shared() }
 
     val map: StateFlow<MapState?> by lazy {
-        combine(database.insightDao().feed(), database.insightDao().markedWrong()) { feed, wrong ->
-            MapState.build(feed, wrong, appInfo::label)
+        combine(database.insightDao().feed(), database.insightDao().markedWrong(), database.experimentDao().all()) { feed, wrong, tests ->
+            MapState.build(feed, wrong, appInfo::label, tests.map(Experiment::of))
+        }.shared()
+    }
+
+    val experimentsState: StateFlow<ExperimentsState?> by lazy {
+        combine(
+            database.experimentDao().all(), map.filterNotNull(), experiments.progress,
+            database.daySummaryDao().recent(ExperimentEngine.MIN_HISTORY_DAYS + 1),
+        ) { rows, map, progress, days ->
+            ExperimentsState(
+                progress = progress,
+                ideas = Ideas.from(map, rows.map(Experiment::of)),
+                finished = map.tests.reversed(),
+                daysToGo = (ExperimentEngine.MIN_HISTORY_DAYS + 1 - days.size).coerceAtLeast(0),
+            )
         }.shared()
     }
 
@@ -188,10 +227,12 @@ class AppContainer(
         checkIns.refresh()
         scope.launch {
             try {
+                experiments.load()
                 if (settings.captureEnabled && Permissions.hasUsageAccess(appContext)) {
                     captureGraph.usageStatsCollector.collectOnce()
                 }
                 pipelineGraph.rollupRunner.runOnce()
+                experiments.update(visible = true)
                 insightsGraph.analysisRunner.runIfStale()
             } catch (e: CancellationException) {
                 throw e

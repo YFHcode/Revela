@@ -19,6 +19,7 @@ import com.revela.analysis.PlaceRef
 import com.revela.analysis.SeriesBuilder
 import com.revela.analysis.SessionRow
 import com.revela.analysis.Stay
+import com.revela.analysis.TestAction
 import com.revela.analysis.WhyEngine
 import com.revela.core.db.DaySignal
 import com.revela.core.db.EntityKind
@@ -159,7 +160,14 @@ class AnalysisRunner(
                 )
             }
         val placeDays = db.placeDailyDao().all().map { PlaceDay(it.date, it.placeId, it.dwellSeconds) }
-        return CommsEngine().generate(contactDays, contacts, todayKey, now) +
+        val muting = db.experimentDao().all().first().map(Experiment::of)
+            .filter { it.design.action == TestAction.MUTE && AppPackages.isMessaging(it.design.app) }
+        val muted = muting.flatMap { it.testDays }.map { it.toString() }.toSet()
+        // Someone who keeps an app silent afterwards still hears from everyone; Revela just can't see it.
+        val seen = db.commsDailyDao().all().groupBy({ it.appPkg }, { it.date }).mapValues { it.value.max() }
+        val silent = muting.map { it.design.app }.filter { app -> (seen[app] ?: "") < LocalDate.parse(todayKey).minusDays(7).toString() }.toSet()
+        val unseen = db.commsDailyDao().all().filter { it.appPkg in silent }.map { "drift:${it.contactId}" }.toSet()
+        return CommsEngine().generate(contactDays, contacts, todayKey, now, muted).filter { it.dedupeKey !in unseen } +
             PlaceEngine().generate(placeDays, places, todayKey, now)
     }
 
@@ -175,7 +183,7 @@ class AnalysisRunner(
 
     private companion object {
         /** Bump when insight rules change, so the feed is rebuilt on the next open. */
-        const val RULES_VERSION = 4L
+        const val RULES_VERSION = 5L
         const val VERSION_KEY = "analysis.rules_version"
         const val LAST_RUN_KEY = "analysis.last_run"
         const val STALE_AFTER_MS = 60 * 60 * 1000L

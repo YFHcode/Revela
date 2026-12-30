@@ -3,6 +3,7 @@ package com.revela.core.db
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Update
 import androidx.room.Upsert
 import com.revela.core.model.EventType
 import kotlinx.coroutines.flow.Flow
@@ -243,4 +244,19 @@ interface LlmAuditDao {
 
     @Query("DELETE FROM llm_audit")
     suspend fun clear()
+}
+
+@Dao
+interface ExperimentDao {
+    @Insert
+    suspend fun insert(experiment: ExperimentEntity): Long
+
+    @Update
+    suspend fun update(experiment: ExperimentEntity)
+
+    @Query("DELETE FROM experiments WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("SELECT * FROM experiments ORDER BY id")
+    fun all(): Flow<List<ExperimentEntity>>
 }

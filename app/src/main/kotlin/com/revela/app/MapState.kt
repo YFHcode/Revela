@@ -2,7 +2,12 @@ package com.revela.app
 
 import com.revela.analysis.CheckInAnswer
 import com.revela.analysis.InsightTypes
+import com.revela.analysis.TestAction
+import com.revela.analysis.TestOutcome
+import com.revela.analysis.TestVerdict
+import com.revela.core.db.ExperimentState
 import com.revela.core.db.InsightEntity
+import com.revela.insights.Experiment
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
@@ -109,6 +114,8 @@ data class MapState(
     /** Marked wrong by the owner; kept so that can be undone. */
     val wrong: List<InsightEntity>,
     val names: Map<String, String>,
+    /** Finished experiments, oldest first. */
+    val tests: List<Experiment> = emptyList(),
 ) {
     /** Shares, out of 100, of who starts phone use. */
     data class Lead(val finding: InsightEntity, val you: Int, val phone: Int)
@@ -117,6 +124,58 @@ data class MapState(
         loops.firstOrNull { it.id == id } ?: wrong.firstOrNull { it.id == id }?.let(Loop::parse)
 
     fun name(pkg: String): String = names[pkg] ?: pkg
+
+    /** The latest answer to "does this app do that?", if it was clear. */
+    private fun answer(action: TestAction, app: String, outcome: TestOutcome, target: String? = null): Experiment? = tests.lastOrNull {
+        it.design.run { this.action == action && this.app == app && this.outcome == outcome && this.target == target } &&
+            it.result != null && it.result!!.verdict != TestVerdict.UNSURE
+    }
+
+    private fun proof(test: Experiment?): Proof = when {
+        test == null -> Proof.SEEN
+        // A cause in the other direction is not the one the map draws.
+        test.result!!.verdict == TestVerdict.CAUSE && test.result!!.effect < 0 -> Proof.CAUSE
+        else -> Proof.NOT_CAUSE
+    }
+
+    /** From what sets [loop] off to the app opened first. */
+    fun triggerProof(loop: Loop): Proof = proof((loop.trigger as? Loop.Trigger.Message)?.let { answer(TestAction.MUTE, it.app, TestOutcome.PICKUPS) })
+
+    /** From the app opened first to the one that holds. */
+    fun entryProof(loop: Loop): Proof =
+        proof(loop.entry?.takeIf { it != loop.app }?.let { answer(TestAction.CLOSED, it, TestOutcome.APP_TIME, loop.app) })
+
+    /** From the app that holds to what it adds up to. */
+    fun effectProof(app: String, isCheck: Boolean): Proof = (
+        if (isCheck) listOf(answer(TestAction.CLOSED, app, TestOutcome.PICKUPS))
+        else listOf(answer(TestAction.EVENING, app, TestOutcome.PHONE_DOWN), answer(TestAction.CLOSED, app, TestOutcome.PHONE_TIME))
+        ).map(::proof).let { p -> p.firstOrNull { it == Proof.CAUSE } ?: p.firstOrNull { it == Proof.NOT_CAUSE } ?: Proof.SEEN }
+
+    /** Minutes later the phone goes down on evenings with [app]: as measured by an experiment, else as seen. */
+    fun nightLater(app: String, seen: Double?): Double? =
+        answer(TestAction.EVENING, app, TestOutcome.PHONE_DOWN)?.takeIf { proof(it) == Proof.CAUSE }?.let { -it.result!!.effect } ?: seen
+
+    /** The experiment that settled [finding], if any. */
+    fun testOf(finding: InsightEntity): Experiment? {
+        val app = finding.dedupeKey.substringAfter(':')
+        return when (finding.type) {
+            InsightTypes.MESSAGE_TRIGGER -> answer(TestAction.MUTE, app, TestOutcome.PICKUPS)
+            InsightTypes.NIGHT_EFFECT -> answer(TestAction.EVENING, app, TestOutcome.PHONE_DOWN)
+            else -> null
+        }
+    }
+
+    /** Experiments about any part of [loop]. */
+    fun testsOf(loop: Loop): List<Experiment> {
+        val apps = setOfNotNull((loop.trigger as? Loop.Trigger.Message)?.app.takeIf { triggerProof(loop) != Proof.SEEN })
+        return tests.filter { t ->
+            t.result != null && when (t.design.action) {
+                TestAction.MUTE -> t.design.app in apps
+                TestAction.EVENING -> !loop.isCheck && t.design.app == loop.app
+                TestAction.CLOSED -> if (t.design.target != null) t.design.app == loop.entry && t.design.target == loop.app else t.design.app == loop.app
+            }
+        }
+    }
 
     companion object {
         private val GROUPS = listOf(
@@ -137,7 +196,12 @@ data class MapState(
             ),
         )
 
-        fun build(feed: List<InsightEntity>, wrong: List<InsightEntity>, label: (String) -> String): MapState {
+        fun build(
+            feed: List<InsightEntity>,
+            wrong: List<InsightEntity>,
+            label: (String) -> String,
+            experiments: List<Experiment> = emptyList(),
+        ): MapState {
             val loops = feed.filter { it.type == InsightTypes.LOOP }.sortedByDescending { it.confidence }.mapNotNull(Loop::parse)
             val wrongHere = wrong.filter { it.type in InsightTypes.MAP }
             val packages = (loops + wrongHere.mapNotNull(Loop::parse)).flatMap { l ->
@@ -154,6 +218,7 @@ data class MapState(
                 }.toMap(),
                 wrong = wrongHere,
                 names = packages.distinct().associateWith(label),
+                tests = experiments.filter { it.state == ExperimentState.DONE },
             )
         }
 

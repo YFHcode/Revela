@@ -84,6 +84,23 @@ class CommsEngineTest {
     }
 
     @Test
+    fun `days on which an experiment muted messages are not silence`() {
+        val plans = (0..1).map { TestRound.random(start.plusDays(112L + 14 * it), Random(it)) }
+        val muted = (112 until 140).map { start.plusDays(it.toLong()) }.filter { d -> plans.any { it.isTestDay(d) == true } }.map { it.toString() }.toSet()
+        assertEquals(14, muted.size)
+        fun claims(known: Set<String>) = (1..200).count { seed ->
+            // On the usual days in between, people write exactly as before.
+            val days = bursts(seed, 140) { 30.0 }.mapIndexedNotNull { d, n ->
+                val day = start.plusDays(d.toLong()).toString()
+                if (n == 0 || day in muted) null else ContactDay(day, 1L, n, hourHist(21, n))
+            }
+            engine.generate(days, contacts, "2026-12-30", now, known).any { it.type == InsightTypes.RELATIONSHIP_DRIFT }
+        }
+        println("drift claimed because of muting, of 200: ${claims(emptySet())} unaware, ${claims(muted)} aware")
+        assertTrue(claims(muted) <= 4)
+    }
+
+    @Test
     fun `an unchanged friendship is not called drifting`() {
         val claims = (1..600).sumOf { seed -> drift(bursts(seed, 140) { listOf(4.0, 10.0, 30.0)[seed % 3] }).size }
         println("false drift claims: $claims of 600")

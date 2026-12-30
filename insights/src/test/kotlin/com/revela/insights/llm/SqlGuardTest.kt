@@ -46,6 +46,7 @@ class SqlGuardTest {
         assertNotNull(SqlGuard.validate("SELECT * FROM place_daily"))
         assertNotNull(SqlGuard.validate("SELECT * FROM sessions, place_visits"))
         assertNotNull(SqlGuard.validate("SELECT * FROM sessions, day_signals"))
+        assertNotNull(SqlGuard.validate("SELECT * FROM sessions, experiments"))
         assertNotNull(SqlGuard.validate("SELECT * FROM day_summary JOIN insights ON 1=1"))
     }
 

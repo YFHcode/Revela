@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -32,8 +35,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -44,12 +51,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.revela.analysis.CheckInAnswer
+import com.revela.analysis.TestVerdict
 import com.revela.app.CheckIns
+import com.revela.app.ExperimentText
+import com.revela.app.Idea
 import com.revela.app.Loop
 import com.revela.app.MapState
+import com.revela.app.Proof
 import com.revela.app.R
 import com.revela.core.db.InsightEntity
 import com.revela.core.db.Verdict
+import com.revela.insights.Experiment
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -64,6 +76,12 @@ fun MapScreen(
     onVerdict: (InsightEntity, Verdict?) -> Unit,
     /** Shown above the map while Revela has something to ask. */
     question: @Composable (() -> Unit)? = null,
+    /** Today's plan, while an experiment runs. */
+    plan: @Composable (() -> Unit)? = null,
+    text: ExperimentText = ExperimentText { it },
+    ideas: Int = 0,
+    onOpenManual: () -> Unit = {},
+    onOpenExperiments: () -> Unit = {},
 ) {
     LazyColumn(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
@@ -80,6 +98,7 @@ fun MapScreen(
                 if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
             }
         }
+        plan?.let { item(key = "plan") { it() } }
         question?.let { item(key = "question") { it() } }
         if (state == null) return@LazyColumn
 
@@ -102,6 +121,24 @@ fun MapScreen(
                     FlowMap(state, icon, onOpenLoop)
                 }
             }
+        }
+        if (state.loops.isNotEmpty() || state.groups.isNotEmpty()) {
+            item(key = "manual") {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.height(IntrinsicSize.Min)) {
+                    LinkCard("Your manual", "How you work, on one page", Modifier.weight(1f).fillMaxHeight(), onOpenManual)
+                    LinkCard(
+                        "Experiments",
+                        when {
+                            plan != null -> "One is running"
+                            ideas > 0 -> "$ideas ${if (ideas == 1) "idea" else "ideas"} to find out what causes what"
+                            else -> "Find out what causes what"
+                        },
+                        Modifier.weight(1f).fillMaxHeight(), onOpenExperiments,
+                    )
+                }
+            }
+        }
+        if (state.loops.isNotEmpty()) {
             state.lead?.let { lead -> item(key = "lead") { LeadCard(lead) { onVerdict(lead.finding, it) } } }
             item(key = "loops") { SectionTitle("Your strongest loops") }
             items(state.loops, key = { it.id }) { loop -> LoopCard(loop, Modifier.animateItem()) { onOpenLoop(loop) } }
@@ -112,11 +149,38 @@ fun MapScreen(
         state.groups.forEach { (title, findings) ->
             item(key = title) { SectionTitle(title) }
             items(findings, key = { it.id }) { finding ->
-                FindingCard(finding, onVerdict = { onVerdict(finding, it) }, modifier = Modifier.animateItem())
+                val test = state.testOf(finding)
+                FindingCard(
+                    finding = if (test == null) finding else finding.copy(text = finding.text.replace(UNPROVEN, "")),
+                    onVerdict = { onVerdict(finding, it) },
+                    modifier = Modifier.animateItem(),
+                    tested = test?.let { { Tested(it, text) } },
+                )
             }
         }
         if (state.wrong.isNotEmpty()) {
             item(key = "wrong") { MarkedWrong(state.wrong) { onVerdict(it, null) } }
+        }
+    }
+}
+
+/** Said by findings that only go together; an experiment replaces it. */
+private const val UNPROVEN = " They go together; that doesn't prove one causes the other."
+
+@Composable
+private fun Tested(test: Experiment, text: ExperimentText) {
+    ProofTag("Tested: ${text.verdict(test.result?.verdict).lowercase()}", test.result?.verdict == TestVerdict.CAUSE)
+    Spacer(Modifier.height(6.dp))
+    Text(text.headline(test.design, test.result), style = MaterialTheme.typography.bodyMedium)
+}
+
+@Composable
+private fun LinkCard(title: String, detail: String, modifier: Modifier, onClick: () -> Unit) {
+    Card(onClick = onClick, modifier = modifier) {
+        Column(Modifier.padding(16.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(4.dp))
+            Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -202,6 +266,9 @@ private fun FlowMap(state: MapState, icon: (String) -> Bitmap?, onOpenLoop: (Loo
     val showTriggers = triggers.any { it != null }
     val line = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
     val quiet = MaterialTheme.colorScheme.outlineVariant
+    val proven = MaterialTheme.colorScheme.primary
+    val disproven = MaterialTheme.colorScheme.outline
+    val onProven = MaterialTheme.colorScheme.onPrimary
 
     Row(Modifier.fillMaxWidth()) {
         (listOfNotNull("Sets it off".takeIf { showTriggers }) + listOf("You open", "It holds you", "It adds up to"))
@@ -226,25 +293,32 @@ private fun FlowMap(state: MapState, icon: (String) -> Bitmap?, onOpenLoop: (Loo
         fun y(index: Int, count: Int): Dp = height / count * index + (height / count - ROW) / 2
 
         Canvas(Modifier.fillMaxWidth().height(height)) {
-            fun link(fromX: Dp, fromY: Dp, toX: Dp, toY: Dp, strong: Boolean, width: Dp) {
+            fun link(fromX: Dp, fromY: Dp, toX: Dp, toY: Dp, strong: Boolean, width: Dp, proof: Proof) {
                 val (x1, y1, x2, y2) = listOf(fromX, fromY + ICON_CENTER, toX, toY + ICON_CENTER).map { it.toPx() }
                 val path = Path().apply {
                     moveTo(x1, y1)
                     cubicTo((x1 + x2) / 2, y1, (x1 + x2) / 2, y2, x2, y2)
                 }
-                drawPath(path, if (strong) line else quiet, style = Stroke(width.toPx(), cap = StrokeCap.Round))
+                when (proof) {
+                    Proof.SEEN -> drawPath(path, if (strong) line else quiet, style = Stroke(width.toPx(), cap = StrokeCap.Round))
+                    Proof.CAUSE -> {
+                        drawPath(path, proven, style = Stroke(maxOf(width, 4.dp).toPx(), cap = StrokeCap.Round))
+                        check(Offset((x1 + x2) / 2, (y1 + y2) / 2), proven, onProven)
+                    }
+                    Proof.NOT_CAUSE -> drawPath(path, disproven, style = dashed())
+                }
             }
             holds.forEachIndexed { h, hold ->
                 val holdY = y(h, holds.size)
                 hold.loops.forEach { loop ->
                     val doorY = y(doors.indexOf(loop.entry), doors.size)
                     val width = (2 * sqrt(loop.perWeek)).coerceIn(2.0, 12.0).dp
-                    link(doorX + (node + ICON) / 2 + GAP, doorY, middleX + (node - ICON) / 2 - GAP, holdY, true, width)
+                    link(doorX + (node + ICON) / 2 + GAP, doorY, middleX + (node - ICON) / 2 - GAP, holdY, true, width, state.entryProof(loop))
                     if (showTriggers) {
-                        link((node + ICON) / 2 + GAP, y(triggers.indexOf(loop.trigger), triggers.size), doorX + (node - ICON) / 2 - GAP, doorY, loop.trigger != null, width)
+                        link((node + ICON) / 2 + GAP, y(triggers.indexOf(loop.trigger), triggers.size), doorX + (node - ICON) / 2 - GAP, doorY, loop.trigger != null, width, state.triggerProof(loop))
                     }
                 }
-                link(middleX + (node + ICON) / 2 + GAP, holdY, rightX, holdY, false, 2.dp)
+                link(middleX + (node + ICON) / 2 + GAP, holdY, rightX, holdY, false, 2.dp, state.effectProof(hold.app, hold.isCheck))
             }
         }
         if (showTriggers) {
@@ -271,11 +345,44 @@ private fun FlowMap(state: MapState, icon: (String) -> Bitmap?, onOpenLoop: (Loo
                 name,
                 if (hold.isCheck) "on repeat" else formatDuration(stay),
             ) { AppIcon(hold.app, name, icon, ICON.value.toInt()) }
-            Effect(hold, state.feelings[hold.app].takeIf { !hold.isCheck }, // asked after long stays only
+            Effect(hold, state.nightLater(hold.app, hold.loops.firstNotNullOfOrNull { it.nightLater }).takeIf { !hold.isCheck }, state.feelings[hold.app].takeIf { !hold.isCheck }, // asked after long stays only
                  Modifier.offset(rightX, y(i, holds.size)).width(if (showTriggers) column else EFFECT).height(ROW))
         }
         Spacer(Modifier.height(height))
     }
+    val proofs = remember(state) {
+        state.loops.flatMap { listOf(state.triggerProof(it), state.entryProof(it), state.effectProof(it.app, it.isCheck)) }.toSet()
+    }
+    if (proofs != setOf(Proof.SEEN)) {
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            listOf(Proof.SEEN to "Go together", Proof.CAUSE to "Cause", Proof.NOT_CAUSE to "No effect").filter { it.first in proofs }.forEach { (proof, name) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Canvas(Modifier.size(28.dp, 16.dp)) {
+                        val y = size.height / 2
+                        val path = Path().apply { moveTo(2.dp.toPx(), y); lineTo(size.width - 2.dp.toPx(), y) }
+                        when (proof) {
+                            Proof.SEEN -> drawPath(path, line, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
+                            Proof.CAUSE -> { drawPath(path, proven, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round)); check(center, proven, onProven) }
+                            Proof.NOT_CAUSE -> drawPath(path, disproven, style = dashed())
+                        }
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+private fun DrawScope.dashed() = Stroke(2.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 5.dp.toPx())))
+
+/** The mark of a proven link. */
+private fun DrawScope.check(at: Offset, fill: Color, ink: Color) {
+    val r = 7.dp.toPx()
+    drawCircle(fill, r, at)
+    val tick = Path().apply { moveTo(at.x - r * 0.45f, at.y); lineTo(at.x - r * 0.1f, at.y + r * 0.38f); lineTo(at.x + r * 0.5f, at.y - r * 0.35f) }
+    drawPath(tick, ink, style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round))
 }
 
 @Composable
@@ -316,8 +423,8 @@ private fun Symbol(text: String) {
 }
 
 @Composable
-private fun Effect(hold: Hold, better: Boolean?, modifier: Modifier) {
-    val night = hold.loops.firstNotNullOfOrNull { it.nightLater }?.takeIf { it > 0 }
+private fun Effect(hold: Hold, nightLater: Double?, better: Boolean?, modifier: Modifier) {
+    val night = nightLater?.takeIf { it > 0 }
     val effects = listOfNotNull(
         if (hold.isCheck) "${(hold.loops.sumOf { it.perWeek } / 7).roundToInt().coerceAtLeast(1)}× a day" to "back again"
         else formatDuration(hold.loops.sumOf { it.weekSeconds }) to "a week",
@@ -351,6 +458,9 @@ fun LoopScreen(
     icon: (String) -> Bitmap?,
     onBack: () -> Unit,
     onVerdict: (InsightEntity, Verdict?) -> Unit,
+    text: ExperimentText = ExperimentText { it },
+    ideas: List<Idea> = emptyList(),
+    onOpenExperiments: () -> Unit = {},
 ) {
     LazyColumn(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
@@ -382,6 +492,23 @@ fun LoopScreen(
                 VerdictRow(loop.finding.verdict) { onVerdict(loop.finding, it) }
                 verdictNote(loop.finding.verdict)?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        val tests = state.testsOf(loop)
+        val open = ideas.filter { it.design.app in setOfNotNull((loop.trigger as? Loop.Trigger.Message)?.app, loop.entry, loop.app) }
+        if (tests.isNotEmpty() || open.isNotEmpty()) {
+            item {
+                SectionCard("What causes it?") {
+                    tests.forEach {
+                        Tested(it, text)
+                        Spacer(Modifier.height(16.dp))
+                    }
+                    if (open.isNotEmpty()) {
+                        Text(open.first().design.let(text::question), style = MaterialTheme.typography.bodyMedium)
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    FilledTonalButton(onClick = onOpenExperiments) { Text(if (open.isEmpty()) "Open experiments" else "Find out in two weeks") }
                 }
             }
         }

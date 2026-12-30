@@ -462,7 +462,7 @@ class MapEngine(private val label: (String) -> String) {
                     "Compared with evenings when you spend less than 15 minutes in it between $window. " +
                         (if (restCounts) "The phone then also rests ${InsightFormat.duration(abs(restLess) * 60)} ${if (restLess > 0) "less" else "more"}. " else "") +
                         "They go together; that doesn't prove one causes the other.",
-                    extra = mapOf("with" to with.size, "without" to without.size),
+                    extra = mapOf("app" to app, "later" to later, "from" to (until - 120 + 12 * 60).roundToInt(), "with" to with.size, "without" to without.size),
                 ),
             ) to abs(z(down))
         }.sortedByDescending { it.second }.take(2).map { it.first }

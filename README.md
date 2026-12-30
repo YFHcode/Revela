@@ -18,7 +18,12 @@ Five tabs:
   is. Below it: who starts it, you or the phone; which apps and people bring you
   back; how places, full days, walking, mood and nights go with your phone use;
   what comes before you order, shop or travel; who you hear from more or less.
-  Mark anything "True for me" or "Wrong"; the map follows
+  Mark anything "True for me" or "Wrong"; the map follows. From here:
+  - **Experiments** turn a link into a two-week test. Revela draws which days are
+    test days, says each day what the plan is, checks whether it was kept, and
+    answers: cause, no effect, or not sure yet. Proven links look different on the map
+  - **Your manual** sums it all up on one page: triggers, traps, what the phone
+    steers, what helps, what makes no difference
 - **Today** — screen time so far compared with a usual day at the same hour,
   pickups, most used apps, and the past seven days
 - **Insights** — a short feed of findings you can check against your own life:
@@ -49,6 +54,12 @@ Five tabs:
   holds it to that on 60 more people who open apps at random. `WhyEngine` adds
   what surrounds the phone, compared with similar moments, days or people, and
   has the same kind of test
+- `ExperimentEngine` judges experiments. Every weekday is once a test day and once
+  a usual day, in random order. The difference has to stand out from 2,000 pretend
+  experiments on the owner's own earlier days, when nothing was changed. In
+  `ExperimentEngineTest`, following a plan that does nothing is called a cause for
+  about 3 in 100 simulated people who go on for up to six weeks. "Causes" is said
+  nowhere else in the app
 - `:insights` stores the feed and holds the OpenAI client. A card disappears
   when the data no longer supports it; dismissed cards stay dismissed
 
@@ -60,7 +71,7 @@ the screens to `app/build/screens`.
 - All raw data stays on this device, encrypted at rest.
 - Only the chat uses the network, and only `api.openai.com`; CI enforces both.
   It sends your question and rows from the summary tables, never raw events,
-  contacts, places, notifications, calendar, steps or your answers. Every request is logged first, under Settings → What left
+  contacts, places, notifications, calendar, steps, experiments or your answers. Every request is logged first, under Settings → What left
   the device. Without a key there is no network traffic at all.
 - Message texts and calendar titles are never read.
 - No analytics, no telemetry, no accounts, no ads.

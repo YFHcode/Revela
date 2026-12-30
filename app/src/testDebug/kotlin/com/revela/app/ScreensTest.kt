@@ -129,9 +129,9 @@ class ScreensTest {
                     Shell(screen) {
                         when (screen) {
                             Screen.Today -> TodayScreen(today, topInsight(insights), false, false, { null }, {}, {})
-                            Screen.Map -> MapScreen(map, false, { null }, {}, {}, { _, _ -> }) {
+                            Screen.Map -> MapScreen(map, false, { null }, {}, {}, { _, _ -> }, question = {
                                 QuestionCard("Why did you just pick up the phone?", CheckInKind.WHY.answers.map { CheckIns.label(it) to {} }) {}
-                            }
+                            })
                             Screen.Loop -> LoopScreen(slide, map, { null }, {}, { _, _ -> })
                             Screen.Insights -> InsightsScreen(insights, {}, {}, { _, _ -> })
                             else -> RhythmScreen(rhythm) { null }

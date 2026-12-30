@@ -43,6 +43,11 @@ class SettingsStore(context: Context) {
         get() = prefs.getString(KEY_OPEN, null)?.let(::parseQuestion)
         set(value) = prefs.edit().putString(KEY_OPEN, value?.let(::format)).apply()
 
+    /** Day key of the latest daily plan the owner was shown. */
+    var planShownFor: String?
+        get() = prefs.getString(KEY_PLAN_SHOWN, null)
+        set(value) = prefs.edit().putString(KEY_PLAN_SHOWN, value).apply()
+
     private fun format(q: CheckInQuestion) = "${q.kind} ${q.aboutTs} ${q.app} ${q.seconds} ${q.askedTs}"
 
     private fun parseQuestion(line: String): CheckInQuestion? = runCatching {
@@ -63,6 +68,7 @@ class SettingsStore(context: Context) {
         private const val KEY_QUESTIONS_ENABLED = "questions_enabled"
         private const val KEY_ASKED = "questions_asked"
         private const val KEY_OPEN = "question_open"
+        private const val KEY_PLAN_SHOWN = "plan_shown_for"
         private const val KEY_CAPTURE_ENABLED = "capture_enabled"
     }
 }

@@ -23,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -30,6 +31,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.revela.analysis.InsightTypes
 import com.revela.app.AppContainer
 import com.revela.app.CheckIns
+import com.revela.app.Experiments
+import com.revela.app.Manual
 import com.revela.app.R
 import kotlinx.coroutines.launch
 
@@ -38,6 +41,9 @@ enum class Screen(val back: Screen?, val tab: String? = null, val icon: Int = 0)
     Onboarding(null),
     Map(null, "Map", R.drawable.ic_map),
     Loop(Map),
+    Manual(Map),
+    Experiments(Map),
+    Result(Experiments),
     Today(Map, "Today", R.drawable.ic_today),
     Insights(Map, "Insights", R.drawable.ic_insights),
     Rhythm(Map, "Rhythm", R.drawable.ic_rhythm),
@@ -55,6 +61,9 @@ fun RevelaRoot(container: AppContainer) {
         mutableStateOf(if (container.settings.onboardingComplete) Screen.Map else Screen.Onboarding)
     }
     var loopId by rememberSaveable { mutableLongStateOf(0L) }
+    var testId by rememberSaveable { mutableLongStateOf(0L) }
+    val context = LocalContext.current
+    val openNotifications = { pkg: String -> Experiments.openNotificationSettings(context, pkg) }
     val saved = rememberSaveableStateHolder() // keeps each tab's scroll position
     val scope = rememberCoroutineScope()
     val chat = remember { ChatSession(container.queryEngine, scope) }
@@ -79,6 +88,7 @@ fun RevelaRoot(container: AppContainer) {
                     Screen.Map -> {
                         val map by container.map.collectAsStateWithLifecycle()
                         val refreshing by container.refreshing.collectAsStateWithLifecycle()
+                        val tests by container.experimentsState.collectAsStateWithLifecycle()
                         val question by container.checkIns.pending.collectAsStateWithLifecycle()
                         MapScreen(
                             state = map,
@@ -87,6 +97,13 @@ fun RevelaRoot(container: AppContainer) {
                             onOpenLoop = { loopId = it.id; screen = Screen.Loop },
                             onOpenSettings = { screen = Screen.Settings },
                             onVerdict = container::judge,
+                            plan = tests?.progress?.let { p ->
+                                { PlanCard(p, container.experimentText, { screen = Screen.Experiments }, openNotifications) }
+                            },
+                            text = container.experimentText,
+                            ideas = tests?.takeIf { it.daysToGo == 0 }?.ideas?.size ?: 0,
+                            onOpenManual = { screen = Screen.Manual },
+                            onOpenExperiments = { screen = Screen.Experiments },
                             question = question?.let { q ->
                                 {
                                     QuestionCard(
@@ -100,7 +117,38 @@ fun RevelaRoot(container: AppContainer) {
                     }
                     Screen.Loop -> {
                         val map by container.map.collectAsStateWithLifecycle()
-                        LoopScreen(map?.loop(loopId), map, container.appInfo::icon, goBack, container::judge)
+                        val tests by container.experimentsState.collectAsStateWithLifecycle()
+                        LoopScreen(
+                            map?.loop(loopId), map, container.appInfo::icon, goBack, container::judge,
+                            container.experimentText, tests?.ideas.orEmpty(), { screen = Screen.Experiments },
+                        )
+                    }
+                    Screen.Manual -> {
+                        val map by container.map.collectAsStateWithLifecycle()
+                        val manual = remember(map) { map?.let { Manual.build(it, container.experimentText) } }
+                        ManualScreen(manual, goBack) { screen = Screen.Experiments }
+                    }
+                    Screen.Experiments -> {
+                        val tests by container.experimentsState.collectAsStateWithLifecycle()
+                        ExperimentsScreen(
+                            state = tests,
+                            text = container.experimentText,
+                            onBack = goBack,
+                            onStart = container::startExperiment,
+                            onStop = container::stopExperiment,
+                            onOpenResult = { testId = it.id; screen = Screen.Result },
+                            onOpenNotifications = openNotifications,
+                        )
+                    }
+                    Screen.Result -> {
+                        val tests by container.experimentsState.collectAsStateWithLifecycle()
+                        ResultScreen(
+                            test = tests?.finished?.firstOrNull { it.id == testId },
+                            text = container.experimentText,
+                            onBack = goBack,
+                            onGoOn = { id: Long -> container.goOnWithExperiment(id); screen = Screen.Experiments }.takeIf { tests?.progress == null },
+                            onOpenNotifications = openNotifications,
+                        )
                     }
                     Screen.Today -> {
                         val today by container.today.collectAsStateWithLifecycle()

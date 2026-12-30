@@ -2,6 +2,7 @@ package com.revela.app
 
 import com.revela.analysis.CheckInAnswer
 import com.revela.analysis.CheckInKind
+import com.revela.analysis.TestAction
 import com.revela.core.db.EntityKind
 import com.revela.core.db.EventEntity
 import com.revela.core.db.PlaceVisitEntity
@@ -16,7 +17,7 @@ import java.time.ZoneId
 import kotlin.random.Random
 
 /** Months of plausible raw events, including the duplicates older versions logged. */
-class SimulatedPhone(private val zone: ZoneId, private val now: LocalDateTime, private val days: Int) {
+class SimulatedPhone(private val zone: ZoneId, private val now: LocalDateTime, private val days: Int, /** What the owner leaves out on a day, for an experiment. */ private val without: (LocalDate) -> Set<TestAction> = { emptySet() }) {
 
     private val random = Random(3)
     private val launcher = "com.miui.home"
@@ -38,6 +39,7 @@ class SimulatedPhone(private val zone: ZoneId, private val now: LocalDateTime, p
 
     private fun day(date: LocalDate, index: Int, contact: Long): List<EventEntity> {
         val weekend = date.dayOfWeek.value >= 6
+        val off = without(date)
         val out = mutableListOf<EventEntity>()
         fun add(at: LocalDateTime, type: EventType, pkg: String? = null) {
             out += EventEntity(ts = ts(at), type = type, appPkg = pkg, entityId = null, payload = null, source = CollectorSource.USAGE_STATS)
@@ -45,6 +47,7 @@ class SimulatedPhone(private val zone: ZoneId, private val now: LocalDateTime, p
 
         /** A message as the listener logs it: its arrival, and how it left the shade. */
         fun message(at: LocalDateTime, removed: LocalDateTime, how: String) {
+            if (TestAction.MUTE in off) return
             val key = "m${out.size}-${date}"
             out += EventEntity(ts = ts(at), type = EventType.NOTIFICATION, appPkg = "com.whatsapp", entityId = contact, payload = """{"k":"$key"}""", source = CollectorSource.NOTIFICATION_LISTENER)
             out += EventEntity(ts = ts(removed), type = EventType.NOTIFICATION_REMOVED, appPkg = "com.whatsapp", entityId = null, payload = """{"k":"$key","how":"$how"}""", source = CollectorSource.NOTIFICATION_LISTENER)
@@ -55,9 +58,10 @@ class SimulatedPhone(private val zone: ZoneId, private val now: LocalDateTime, p
 
         var t = date.atTime(if (weekend) 9 else 7, random.nextInt(20, 55))
         var end = date.atTime(23, 0).plusMinutes(random.nextLong(0, 130))
+        if (TestAction.EVENING in off) end = end.minusMinutes(50) // planted: without video the night starts sooner
         var first = true
         var lastFirst: String? = null
-        val videoNight = random.nextDouble() < 0.5
+        val videoNight = random.nextDouble() < 0.5 && TestAction.EVENING !in off
         while (t < end) {
             // Two planted loops: glancing at WhatsApp again, and evenings that slide from WhatsApp into YouTube.
             val lookAgain = lastFirst == "com.whatsapp" && random.nextDouble() < 0.35
@@ -87,7 +91,8 @@ class SimulatedPhone(private val zone: ZoneId, private val now: LocalDateTime, p
             val quick = !first && random.nextDouble() < 0.4
             var opening = true
             repeat(if (quick) 1 else random.nextInt(1, 5)) {
-                val pkg = if (first) "com.whatsapp" else pick(t.hour, weekend, index, videoNight)
+                val picked = if (first) "com.whatsapp" else pick(t.hour, weekend, index, videoNight)
+                val pkg = if (TestAction.EVENING in off && t.hour >= 21 && "youtube" in picked) "com.facebook.orca" else picked
                 first = false
                 if (opening) lastFirst = pkg
                 opening = false

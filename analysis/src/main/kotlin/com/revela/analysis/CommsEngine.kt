@@ -33,6 +33,8 @@ class CommsEngine(
         contacts: Map<Long, ContactRef>,
         todayKey: String,
         now: Long,
+        /** Days on which an experiment turned messages off; silence then says nothing about people. */
+        muted: Set<String> = emptySet(),
     ): List<InsightDraft> {
         val drafts = mutableListOf<InsightDraft>()
         val byContact = contactDays.filter { it.dayKey < todayKey }.groupBy { it.contactId }
@@ -44,7 +46,7 @@ class CommsEngine(
         for ((contactId, days) in byContact.entries.sortedByDescending { (_, d) -> d.sumOf { it.msgCount } }) {
             val ref = contacts[contactId] ?: continue
             timingDraft(ref, days, now)?.let { drafts += it }
-            driftDraft(ref, days, firstDay, lastDay, now)?.let { drafts += it }
+            driftDraft(ref, days, firstDay, lastDay, now, muted)?.let { drafts += it }
         }
         // The people heard from most; a card per contact would bury everything else.
         return drafts.groupBy { it.type }.values.flatMap { it.take(MAX_PER_TYPE) }
@@ -83,16 +85,17 @@ class CommsEngine(
      * without a message count as zero, up to [lastDay], so silence is seen too.
      * Whole weeks, because people write in bursts: neighbouring days are one conversation.
      */
-    private fun driftDraft(ref: ContactRef, days: List<ContactDay>, firstDay: LocalDate, lastDay: LocalDate, now: Long): InsightDraft? {
+    private fun driftDraft(ref: ContactRef, days: List<ContactDay>, firstDay: LocalDate, lastDay: LocalDate, now: Long, muted: Set<String>): InsightDraft? {
         val split = lastDay.minusDays(RECENT_DAYS)
         val before = maxOf(firstDay, split.minusDays(3 * RECENT_DAYS))
         if (before.until(split, ChronoUnit.DAYS) < 2 * RECENT_DAYS) return null
 
         val counts = days.associate { LocalDate.parse(it.dayKey) to it.msgCount.toDouble() }
         fun daily(from: LocalDate, until: LocalDate) =
-            generateSequence(from) { it.plusDays(1) }.takeWhile { it < until }.map { counts[it] ?: 0.0 }.toList()
+            generateSequence(from) { it.plusDays(1) }.takeWhile { it < until }.filter { it.toString() !in muted }.map { counts[it] ?: 0.0 }.toList()
         val earlier = daily(before.plusDays(1), split.plusDays(1))
         val recent = daily(split.plusDays(1), lastDay.plusDays(1))
+        if (recent.size < 14 || earlier.size < RECENT_DAYS) return null
         val was = earlier.average() * 7
         val nowPerWeek = recent.average() * 7
         val ratio = (nowPerWeek + 0.5) / (was + 0.5)
