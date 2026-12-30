@@ -13,3 +13,8 @@ captures/
 
 # OS
 .DS_Store
+
+# Signing
+keystore.properties
+*.jks
+*.keystore

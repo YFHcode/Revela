@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -9,15 +11,33 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.revela.app"
+        // Not com.revela.app: installs of that came from throwaway keys and cannot be updated.
+        // A different id lets this one sit next to it while the history is moved over.
+        applicationId = "com.yfhcode.revela"
         minSdk = 28
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
+    }
+
+    // The permanent key lives outside git: keystore.properties (ignored) names it.
+    val keyProperties = rootProject.file("keystore.properties")
+    if (keyProperties.isFile) {
+        val properties = Properties().apply { keyProperties.inputStream().use { load(it) } }
+        signingConfigs.create("release") {
+            storeFile = rootProject.file(properties.getProperty("storeFile"))
+            storePassword = properties.getProperty("storePassword")
+            keyAlias = properties.getProperty("keyAlias")
+            keyPassword = properties.getProperty("storePassword")
+        }
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug" // never mistaken for, or installed over, the real one
+        }
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

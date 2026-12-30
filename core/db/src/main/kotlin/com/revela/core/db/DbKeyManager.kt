@@ -32,6 +32,11 @@ class DbKeyManager(context: Context) {
         return passphrase
     }
 
+    /** Takes over the passphrase of a restored database. */
+    fun adopt(passphrase: ByteArray) {
+        check(prefs.edit().putString(KEY_WRAPPED_PASSPHRASE, wrap(passphrase)).commit()) { "Could not save the password" }
+    }
+
     /** Discards the wrapped passphrase — used only by the full-wipe flow (D6). */
     fun destroy() {
         prefs.edit().remove(KEY_WRAPPED_PASSPHRASE).apply()

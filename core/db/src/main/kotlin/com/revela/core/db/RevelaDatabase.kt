@@ -24,7 +24,7 @@ import androidx.room.RoomDatabase
         PlaceDailyEntity::class,
         ModeEntity::class,
     ],
-    version = 6,
+    version = RevelaDatabase.VERSION,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -46,4 +46,8 @@ abstract class RevelaDatabase : RoomDatabase() {
     abstract fun llmAuditDao(): LlmAuditDao
     abstract fun commsDailyDao(): CommsDailyDao
     abstract fun placeDailyDao(): PlaceDailyDao
+
+    companion object {
+        const val VERSION = 6
+    }
 }

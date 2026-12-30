@@ -15,6 +15,7 @@ import com.revela.capture.Phase2Scheduler
 import com.revela.capture.UsageStatsCollector
 import com.revela.core.db.DatabaseFactory
 import com.revela.core.db.DbKeyManager
+import com.revela.core.db.HistoryImport
 import com.revela.core.db.InsightEntity
 import com.revela.core.db.RevelaDatabase
 import com.revela.core.db.RoomEventLog
@@ -165,22 +166,37 @@ class AppContainer(
         com.revela.core.db.EntityEraser(database).erase(id)
     }
 
+    /** Replaces everything with a restored history, then restarts into onboarding for permissions. */
+    fun restoreAndRestart(history: HistoryImport.Ready) {
+        stopEverything()
+        history.install()
+        settings.observationStart = history.observationStart
+        restart()
+    }
+
     /**
      * Full wipe (D6): stop all work, delete the encrypted database and its
      * key, clear preferences, then restart the process into a fresh install
      * state. Destructive by design — always behind a confirmation dialog.
      */
     fun fullWipeAndRestart() {
+        stopEverything()
+        appContext.deleteDatabase("revela.db")
+        DbKeyManager(appContext).destroy()
+        settings.wipe()
+        restart()
+    }
+
+    private fun stopEverything() {
         scope.cancel()
         CaptureScheduler.cancel(appContext)
         Phase2Scheduler.cancel(appContext)
         RollupScheduler.cancel(appContext)
         InsightsScheduler.cancel(appContext)
         runCatching { database.close() }
-        appContext.deleteDatabase("revela.db")
-        DbKeyManager(appContext).destroy()
-        settings.wipe()
+    }
 
+    private fun restart(): Nothing {
         val intent = appContext.packageManager.getLaunchIntentForPackage(appContext.packageName)
         intent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         appContext.startActivity(intent)

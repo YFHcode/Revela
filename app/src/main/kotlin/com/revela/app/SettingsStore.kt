@@ -14,7 +14,7 @@ class SettingsStore(context: Context) {
     /** Epoch millis when observation started (set once, at onboarding finish). */
     var observationStart: Long
         get() = prefs.getLong(KEY_OBSERVATION_START, 0L)
-        set(value) = prefs.edit().putLong(KEY_OBSERVATION_START, value).apply()
+        set(value) = prefs.edit().putLong(KEY_OBSERVATION_START, value).commit().let {}
 
     /** Days of observation so far — drives the baseline-maturity indicator. */
     fun observedDays(now: Long = System.currentTimeMillis()): Int {
@@ -28,7 +28,7 @@ class SettingsStore(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_CAPTURE_ENABLED, value).apply()
 
     fun wipe() {
-        prefs.edit().clear().apply()
+        prefs.edit().clear().commit() // the process ends right after
     }
 
     companion object {

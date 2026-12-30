@@ -7,7 +7,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 object DatabaseFactory {
 
-    private const val DB_NAME = "revela.db"
+    internal const val DB_NAME = "revela.db"
 
     fun create(context: Context): RevelaDatabase {
         System.loadLibrary("sqlcipher")

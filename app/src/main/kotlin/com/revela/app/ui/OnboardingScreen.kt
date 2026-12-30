@@ -2,6 +2,8 @@ package com.revela.app.ui
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -20,6 +23,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -30,6 +34,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.revela.app.AppContainer
 import com.revela.capture.CaptureScheduler
 import com.revela.capture.Permissions
+import com.revela.core.db.HistoryImport
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.util.Locale
 
 private enum class Step { Welcome, UsageAccess, Battery }
 
@@ -45,7 +55,11 @@ fun OnboardingScreen(container: AppContainer, onFinished: () -> Unit) {
         verticalArrangement = Arrangement.Center,
     ) {
         when (step) {
-            Step.Welcome -> WelcomeStep(
+            Step.Welcome -> if (container.settings.observationStart > 0L) WelcomeBackStep(
+                days = container.settings.observedDays(),
+                onNext = { step = Step.UsageAccess },
+            ) else WelcomeStep(
+                container = container,
                 onNext = { step = Step.UsageAccess },
             )
             Step.UsageAccess -> UsageAccessStep(
@@ -54,7 +68,7 @@ fun OnboardingScreen(container: AppContainer, onFinished: () -> Unit) {
             Step.Battery -> BatteryStep(
                 onDone = {
                     val settings = container.settings
-                    settings.observationStart = System.currentTimeMillis()
+                    if (settings.observationStart == 0L) settings.observationStart = System.currentTimeMillis()
                     settings.onboardingComplete = true
                     onFinished()
                 },
@@ -64,7 +78,7 @@ fun OnboardingScreen(container: AppContainer, onFinished: () -> Unit) {
 }
 
 @Composable
-private fun WelcomeStep(onNext: () -> Unit) {
+private fun WelcomeStep(container: AppContainer, onNext: () -> Unit) {
     Text("Revela", style = MaterialTheme.typography.headlineLarge)
     Spacer(Modifier.height(16.dp))
     Text(
@@ -84,6 +98,82 @@ private fun WelcomeStep(onNext: () -> Unit) {
     Spacer(Modifier.height(24.dp))
     Button(onClick = onNext, modifier = Modifier.fillMaxWidth()) {
         Text("Get started")
+    }
+    RestoreHistory(container)
+}
+
+@Composable
+private fun WelcomeBackStep(days: Int, onNext: () -> Unit) {
+    Text("Your history is back", style = MaterialTheme.typography.headlineLarge)
+    Spacer(Modifier.height(16.dp))
+    Text(
+        "All $days days are here. Revela needs its permissions again to continue where it left off.",
+        style = MaterialTheme.typography.bodyLarge,
+    )
+    Spacer(Modifier.height(24.dp))
+    Button(onClick = onNext, modifier = Modifier.fillMaxWidth()) { Text("Continue") }
+}
+
+/** Only offered before first use, so a restore can never replace a history already being recorded. */
+@Composable
+private fun RestoreHistory(container: AppContainer) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var ready by remember { mutableStateOf<HistoryImport.Ready?>(null) }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        busy = true
+        error = null
+        scope.launch {
+            try {
+                ready = withContext(Dispatchers.IO) {
+                    val input = context.contentResolver.openInputStream(uri) ?: throw IOException("The file could not be opened.")
+                    HistoryImport(context).prepare(input)
+                }
+            } catch (e: IOException) {
+                error = e.message
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    TextButton(
+        onClick = { picker.launch(arrayOf("*/*")) },
+        enabled = !busy,
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text(if (busy) "Checking the file…" else "Restore my history") }
+    error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+
+    ready?.let { history ->
+        AlertDialog(
+            onDismissRequest = { ready = null },
+            title = { Text("History found") },
+            text = {
+                Text(
+                    "The file is complete and readable: %,d events. Revela will restart with it.".format(Locale.ENGLISH, history.eventCount) +
+                        "\n\nAfterwards, delete the file from Downloads: anyone who has it can read your history.",
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    ready = null
+                    busy = true
+                    scope.launch(Dispatchers.IO) {
+                        try {
+                            container.restoreAndRestart(history)
+                        } catch (e: IOException) {
+                            error = e.message
+                            busy = false
+                        }
+                    }
+                }) { Text("Restore") }
+            },
+            dismissButton = { TextButton(onClick = { ready = null }) { Text("Cancel") } },
+        )
     }
 }
 

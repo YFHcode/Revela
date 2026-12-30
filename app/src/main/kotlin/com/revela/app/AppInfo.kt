@@ -32,10 +32,13 @@ class AppInfo(private val context: Context) {
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
             PackageManager.MATCH_DEFAULT_ONLY,
         )?.activityInfo?.packageName
-        return AppPackages.SYSTEM_UI + setOfNotNull(home, context.packageName)
+        return AppPackages.SYSTEM_UI + setOfNotNull(home, context.packageName, OLD_PACKAGE)
     }
 
     private companion object {
         const val ICON_PX = 96
+
+        /** Revela before it had a permanent signing key; still present in restored histories. */
+        const val OLD_PACKAGE = "com.revela.app"
     }
 }
