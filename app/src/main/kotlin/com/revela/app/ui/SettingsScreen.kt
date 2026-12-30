@@ -133,7 +133,7 @@ fun SettingsScreen(
                 Text("AI chat", style = MaterialTheme.typography.titleMedium)
                 Text(
                     "Optional. With your own OpenAI key you can ask questions about " +
-                        "your data. Your questions and summary numbers are sent; raw " +
+                        "your data. Your questions, app names and summary numbers are sent; raw " +
                         "events, contacts and places are not. Everything else in Revela " +
                         "works on this phone alone.",
                     style = MaterialTheme.typography.bodySmall,

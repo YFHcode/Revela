@@ -2,7 +2,10 @@ package com.revela.insights.llm
 
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.json.JSONObject
+import java.io.File
 
 class SqlGuardTest {
 
@@ -48,6 +51,37 @@ class SqlGuardTest {
         assertNotNull(SqlGuard.validate("SELECT * FROM sessions, day_signals"))
         assertNotNull(SqlGuard.validate("SELECT * FROM sessions, experiments"))
         assertNotNull(SqlGuard.validate("SELECT * FROM day_summary JOIN insights ON 1=1"))
+    }
+
+    @Test
+    fun `comparing two periods with WITH is allowed`() {
+        assertNull(
+            SqlGuard.validate(
+                "WITH a AS (SELECT app_pkg, avg(total_seconds) s FROM usage_daily WHERE date >= '2026-12-01' GROUP BY app_pkg), " +
+                    "b(app_pkg, s) AS (SELECT app_pkg, avg(total_seconds) FROM usage_daily WHERE date < '2026-12-01' GROUP BY 1) " +
+                    "SELECT a.app_pkg, a.s - b.s FROM a JOIN b USING (app_pkg) ORDER BY 2 DESC",
+            ),
+        )
+    }
+
+    @Test
+    fun `WITH opens no way around the rules`() {
+        assertNotNull(SqlGuard.validate("WITH a AS (SELECT * FROM events) SELECT * FROM a, day_summary"))
+        assertNotNull(SqlGuard.validate("WITH a AS (SELECT 1 FROM day_summary) SELECT * FROM a JOIN people"))
+        assertNotNull(SqlGuard.validate("WITH a AS (SELECT date FROM day_summary) DELETE FROM day_summary"))
+        assertNotNull(SqlGuard.validate("WITH RECURSIVE a(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM a) SELECT * FROM a, day_summary"))
+        assertNotNull(SqlGuard.validate("SELECT * FROM day_summary, sqlite_master"))
+        assertNotNull(SqlGuard.validate("SELECT * FROM day_summary, pragma_table_info('sessions')"))
+    }
+
+    @Test
+    fun `every table is either allowed or forbidden`() {
+        val latest = File("../core/db/schemas/com.revela.core.db.RevelaDatabase").listFiles()!!.maxBy { it.nameWithoutExtension.toInt() }
+        val entities = JSONObject(latest.readText()).getJSONObject("database").getJSONArray("entities")
+        val tables = (0 until entities.length()).map { entities.getJSONObject(it).getString("tableName") }
+        assertTrue(tables.containsAll(SqlGuard.ALLOWED_TABLES))
+        // Named after a comma, where only the forbidden words catch it.
+        for (table in tables - SqlGuard.ALLOWED_TABLES) assertNotNull(table, SqlGuard.validate("SELECT * FROM sessions, $table"))
     }
 
     @Test

@@ -153,7 +153,7 @@ class AppContainer(
 
     val llmGateway: LlmGateway by lazy { LlmGateway(llmConfig, database) }
 
-    val queryEngine: QueryEngine by lazy { QueryEngine(database, llmGateway, llmConfig) }
+    val queryEngine: QueryEngine by lazy { QueryEngine(database, llmGateway, llmConfig, appInfo::label, appInfo::ignoredPackages) }
 
     val insightsGraph: InsightsGraph by lazy {
         InsightsGraph(analysisRunner = AnalysisRunner(db = database, appLabel = appInfo::label))

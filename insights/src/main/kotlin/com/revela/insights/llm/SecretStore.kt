@@ -10,16 +10,21 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+interface Secret {
+    fun get(): String?
+    fun set(value: String?)
+}
+
 /**
  * Small string secret (the OpenAI API key) encrypted with an Android
  * Keystore AES/GCM key — same posture as the database passphrase. The
  * plaintext never touches disk.
  */
-class SecretStore(context: Context, private val alias: String, prefsName: String) {
+class SecretStore(context: Context, private val alias: String, prefsName: String) : Secret {
 
     private val prefs = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
 
-    fun get(): String? {
+    override fun get(): String? {
         val stored = prefs.getString(KEY, null) ?: return null
         return runCatching {
             val payload = Base64.decode(stored, Base64.NO_WRAP)
@@ -31,7 +36,7 @@ class SecretStore(context: Context, private val alias: String, prefsName: String
         }.getOrNull()
     }
 
-    fun set(value: String?) {
+    override fun set(value: String?) {
         if (value.isNullOrBlank()) {
             prefs.edit().remove(KEY).apply()
             return

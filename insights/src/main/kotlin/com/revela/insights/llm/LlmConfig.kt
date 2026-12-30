@@ -3,10 +3,12 @@ package com.revela.insights.llm
 import android.content.Context
 
 /** LLM-layer settings (Q2/Q3): user-supplied OpenAI key, kill switch, models. */
-class LlmConfig(context: Context) {
+class LlmConfig(
+    context: Context,
+    private val secret: Secret = SecretStore(context, "revela_openai_key", "revela_llm_secret"),
+) {
 
     private val prefs = context.getSharedPreferences("revela_llm", Context.MODE_PRIVATE)
-    private val secret = SecretStore(context, "revela_openai_key", "revela_llm_secret")
 
     var apiKey: String?
         get() = secret.get()

@@ -55,7 +55,7 @@ class ChatSession(private val engine: QueryEngine, private val scope: CoroutineS
         busy = true
         scope.launch {
             try {
-                turns += QueryEngine.Turn("assistant", engine.ask(history, question.trim()))
+                turns += engine.ask(history, question.trim())
             } finally {
                 busy = false
             }
@@ -90,7 +90,7 @@ fun ChatScreen(session: ChatSession, available: Boolean, onOpenSettings: () -> U
                     SectionCard("Ask about your own data") {
                         Text(
                             "This is the only part of Revela that uses the internet. It needs your own OpenAI " +
-                                "key. Your question and summary numbers are sent; raw events, contacts and places are not.",
+                                "key. Your questions, app names and summary numbers are sent; raw events, contacts and places are not.",
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         Spacer(Modifier.height(12.dp))

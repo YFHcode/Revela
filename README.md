@@ -70,7 +70,7 @@ the screens to `app/build/screens`.
 
 - All raw data stays on this device, encrypted at rest.
 - Only the chat uses the network, and only `api.openai.com`; CI enforces both.
-  It sends your question and rows from the summary tables, never raw events,
+  It sends your questions, app names and rows from the summary tables, never raw events,
   contacts, places, notifications, calendar, steps, experiments or your answers. Every request is logged first, under Settings → What left
   the device. Without a key there is no network traffic at all.
 - Message texts and calendar titles are never read.
