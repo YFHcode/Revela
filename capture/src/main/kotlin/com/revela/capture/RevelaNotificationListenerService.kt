@@ -3,6 +3,7 @@ package com.revela.capture
 import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import com.revela.core.model.AppPackages
 import com.revela.core.model.CollectorSource
 import com.revela.core.model.EventType
 import com.revela.core.model.RawEvent
@@ -74,6 +75,10 @@ class RevelaNotificationListenerService : NotificationListenerService() {
 
     /** Whether it was opened, swiped away, or cleared by its app; nothing about what it said. */
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap?, reason: Int) {
+        if (sbn.packageName in AppPackages.READABLE_BROWSERS && sbn.notification.channelId == PrivateTabs.CHANNEL) {
+            // A tap closes all private tabs, and so does the browser before it takes the notification away.
+            PrivateTabs.of(this).onGone(sbn.packageName, bySwiping = reason !in setOf(REASON_CLICK, REASON_APP_CANCEL, REASON_APP_CANCEL_ALL))
+        }
         val how = when (reason) {
             REASON_CLICK -> "tapped"
             REASON_CANCEL, REASON_CANCEL_ALL -> "swiped"

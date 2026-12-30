@@ -115,7 +115,8 @@ fun SitesContent(
             SectionCard("Every site counts as private for now") {
                 Text(
                     "Your version of Chrome only shows in a notification that private tabs are open, and Revela can't see it. " +
-                        "Allow notifications for Chrome in Android's settings, and Notifications for Revela under Settings, Choose signals.",
+                        "Allow notifications for Chrome in Android's settings, and Notifications for Revela under Settings, Choose signals. " +
+                        "If both are on, close all incognito tabs, then open and close one, without swiping the notification away.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }

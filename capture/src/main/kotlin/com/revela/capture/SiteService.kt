@@ -1,11 +1,8 @@
 package com.revela.capture
 
-import android.Manifest
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -28,6 +25,7 @@ class SiteService : AccessibilityService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val main = Handler(Looper.getMainLooper())
     private val nextLook = Runnable { look() }
+    private val privateTabs by lazy { PrivateTabs.of(this) }
     private var lookingAt = 0L
     private var retries = MAX_RETRIES
 
@@ -79,8 +77,7 @@ class SiteService : AccessibilityService() {
     private fun isPrivate(browser: String, hasBadge: () -> Boolean): Boolean = when {
         hasBadge() -> true
         alwaysHasBadge(this, browser) -> false
-        !mayNotify(this, browser) -> true // the notification would be missing whatever is open
-        else -> RevelaNotificationListenerService.isShowing(browser, "incognito") ?: true
+        else -> privateTabs.mayBeOpen(browser)
     }
 
     private fun tracker() = (applicationContext as? Phase2GraphOwner)?.phase2Graph?.siteTracker
@@ -111,12 +108,9 @@ class SiteService : AccessibilityService() {
             context.packageManager.getPackageInfo(browser, 0).versionName!!.substringBefore('.').toInt() <= LAST_WITH_BADGE
         }.getOrDefault(false)
 
-        private fun mayNotify(context: Context, browser: String): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            context.packageManager.checkPermission(Manifest.permission.POST_NOTIFICATIONS, browser) == PackageManager.PERMISSION_GRANTED
-
         /** Whether private tabs can be told from others in Chrome; if not, every site counts as private. */
         fun canTellPrivate(context: Context): Boolean = "com.android.chrome".let {
-            alwaysHasBadge(context, it) || mayNotify(context, it) && Permissions.hasNotificationAccess(context)
+            alwaysHasBadge(context, it) || PrivateTabs.of(context).canTell(it)
         }
 
         /** Gives the permission back to Android. */
