@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -25,6 +26,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,7 +34,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -210,7 +215,27 @@ private fun CodePage(task: Task, submit: suspend (code: String, new: String) -> 
     val scope = rememberCoroutineScope()
     val asksOld = task != Task.Create
     val asksNew = task == Task.Create || task == Task.Change
+    val ready = !busy && (!asksOld || SiteBlock.isCode(code)) && (!asksNew || SiteBlock.isCode(new))
+    val first = remember { FocusRequester() }
     BackHandler(onBack = onClose)
+    LaunchedEffect(Unit) { first.requestFocus() }
+
+    fun send() {
+        if (!ready) return
+        if (asksNew && new != again) {
+            message = "The two codes are not the same."
+            return
+        }
+        busy = true
+        scope.launch {
+            when (val answer = submit(code, new)) {
+                SiteBlock.Answer.Right -> onClose()
+                SiteBlock.Answer.Wrong -> message = "Wrong code."
+                is SiteBlock.Answer.Wait -> message = "Too many wrong codes. Try again after ${formatDayTime(answer.until + 59_999)}."
+            }
+            busy = false
+        }
+    }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -230,29 +255,15 @@ private fun CodePage(task: Task, submit: suspend (code: String, new: String) -> 
             "Nobody can recover this code, not even Revela. Write it down away from your phone, or let someone you trust choose and keep it.",
             style = MaterialTheme.typography.bodyMedium,
         )
-        if (asksOld) CodeField(if (asksNew) "Current code" else "Code", code) { code = it; message = null }
+        if (asksOld) CodeField(if (asksNew) "Current code" else "Code", code, if (asksNew) null else ::send, Modifier.focusRequester(first)) { code = it; message = null }
         if (asksNew) {
-            CodeField("New code, 4 to 12 digits", new) { new = it; message = null }
-            CodeField("The same code again", again) { again = it; message = null }
+            CodeField("New code, 4 to 12 digits", new, null, if (asksOld) Modifier else Modifier.focusRequester(first)) { new = it; message = null }
+            CodeField("The same code again", again, ::send) { again = it; message = null }
         }
         message?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
         Button(
-            enabled = !busy && (!asksOld || SiteBlock.isCode(code)) && (!asksNew || SiteBlock.isCode(new)),
-            onClick = {
-                if (asksNew && new != again) {
-                    message = "The two codes are not the same."
-                } else {
-                    busy = true
-                    scope.launch {
-                        when (val answer = submit(code, new)) {
-                            SiteBlock.Answer.Right -> onClose()
-                            SiteBlock.Answer.Wrong -> message = "Wrong code."
-                            is SiteBlock.Answer.Wait -> message = "Too many wrong codes. Try again after ${formatDayTime(answer.until + 59_999)}."
-                        }
-                        busy = false
-                    }
-                }
-            },
+            enabled = ready,
+            onClick = ::send,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
@@ -268,14 +279,25 @@ private fun CodePage(task: Task, submit: suspend (code: String, new: String) -> 
 }
 
 @Composable
-private fun CodeField(label: String, value: String, onChange: (String) -> Unit) = OutlinedTextField(
+private fun CodeField(
+    label: String,
+    value: String,
+    /** Null if another field follows. */
+    onDone: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    onChange: (String) -> Unit,
+) = OutlinedTextField(
     value = value,
     onValueChange = { text -> onChange(text.filter { it in '0'..'9' }.take(12)) },
     label = { Text(label) },
     singleLine = true,
     visualTransformation = PasswordVisualTransformation(),
-    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-    modifier = Modifier.fillMaxWidth(),
+    keyboardOptions = KeyboardOptions(
+        keyboardType = KeyboardType.NumberPassword,
+        imeAction = if (onDone == null) ImeAction.Next else ImeAction.Done,
+    ),
+    keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
+    modifier = modifier.fillMaxWidth(),
 )
 
 @Composable
