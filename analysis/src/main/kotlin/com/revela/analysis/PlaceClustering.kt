@@ -2,6 +2,7 @@ package com.revela.analysis
 
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -27,47 +28,60 @@ object Dbscan {
     private const val NOISE = -1
     private const val UNVISITED = 0
 
+    /** ~22 m of latitude: well inside [cluster]'s radius, so merging cells is lossless in practice. */
+    private const val CELL_DEG = 0.0002
+
+    private class Cell(val center: GeoFix, val fixIndices: List<Int>)
+
     /**
+     * Months of fixes pile up at a handful of spots, so fixes are first merged
+     * into small grid cells and DBSCAN runs over the cells weighted by count.
+     * That keeps the quadratic part to hundreds of points instead of thousands.
+     *
      * @param epsMeters neighbourhood radius; ~75 m groups a building's fixes.
      * @param minPts minimum fixes to form a place (filters transient stops).
      */
     fun cluster(fixes: List<GeoFix>, epsMeters: Double = 75.0, minPts: Int = 12): List<PlaceCluster> {
-        val n = fixes.size
-        if (n == 0) return emptyList()
-        val labels = IntArray(n) { UNVISITED }
+        val cells = fixes.indices
+            .groupBy { floor(fixes[it].lat / CELL_DEG).toLong() to floor(fixes[it].lon / CELL_DEG).toLong() }
+            .values.map { members -> Cell(centroid(fixes, members), members) }
+        val labels = IntArray(cells.size) { UNVISITED }
         var clusterId = 0
 
-        for (p in 0 until n) {
+        fun neighbors(p: Int): List<Int> =
+            cells.indices.filter { haversine(cells[p].center, cells[it].center) <= epsMeters }
+
+        fun isDense(neighbors: List<Int>) = neighbors.sumOf { cells[it].fixIndices.size } >= minPts
+
+        for (p in cells.indices) {
             if (labels[p] != UNVISITED) continue
-            val neighbors = regionQuery(fixes, p, epsMeters)
-            if (neighbors.size < minPts) {
+            val near = neighbors(p)
+            if (!isDense(near)) {
                 labels[p] = NOISE
                 continue
             }
             clusterId++
             labels[p] = clusterId
-            val queue = ArrayDeque(neighbors)
+            val queue = ArrayDeque(near)
             while (queue.isNotEmpty()) {
                 val q = queue.removeFirst()
                 if (labels[q] == NOISE) labels[q] = clusterId
                 if (labels[q] != UNVISITED) continue
                 labels[q] = clusterId
-                val qNeighbors = regionQuery(fixes, q, epsMeters)
-                if (qNeighbors.size >= minPts) queue.addAll(qNeighbors)
+                val qNear = neighbors(q)
+                if (isDense(qNear)) queue.addAll(qNear)
             }
         }
 
-        return (1..clusterId).mapNotNull { id ->
-            val members = (0 until n).filter { labels[it] == id }
-            if (members.isEmpty()) return@mapNotNull null
-            val cLat = members.sumOf { fixes[it].lat } / members.size
-            val cLon = members.sumOf { fixes[it].lon } / members.size
-            PlaceCluster(cLat, cLon, members)
+        return (1..clusterId).map { id ->
+            val members = cells.indices.filter { labels[it] == id }.flatMap { cells[it].fixIndices }.sorted()
+            val center = centroid(fixes, members)
+            PlaceCluster(center.lat, center.lon, members)
         }
     }
 
-    private fun regionQuery(fixes: List<GeoFix>, p: Int, epsMeters: Double): List<Int> =
-        fixes.indices.filter { haversine(fixes[p], fixes[it]) <= epsMeters }
+    private fun centroid(fixes: List<GeoFix>, members: List<Int>) =
+        GeoFix(members.sumOf { fixes[it].lat } / members.size, members.sumOf { fixes[it].lon } / members.size, 0)
 
     fun haversine(a: GeoFix, b: GeoFix): Double {
         val dLat = Math.toRadians(b.lat - a.lat)

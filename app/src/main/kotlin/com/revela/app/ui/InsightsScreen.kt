@@ -1,156 +1,176 @@
 package com.revela.app.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.revela.app.AppContainer
+import com.revela.analysis.Chart
+import com.revela.analysis.InsightTypes
+import com.revela.app.AppTime
+import com.revela.app.R
 import com.revela.core.db.InsightEntity
-import com.revela.insights.InsightsScheduler
-import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-/** §12.2 — the insights feed: discovered patterns in plain language, the
- *  supporting numbers a tap away. Dismiss and pin; no scores, no streaks. */
+private enum class Section(val title: String, val types: List<String>) {
+    NOW("This week", listOf(InsightTypes.UNUSUAL_DAY, InsightTypes.WEEK_RECAP, InsightTypes.BASELINE_SNAPSHOT)),
+    CHANGES("What changed", listOf(InsightTypes.SLEEP_SHIFT, InsightTypes.HABIT_SHIFT)),
+    NIGHTS(
+        "Nights and mornings",
+        listOf(
+            InsightTypes.SLEEP_WINDOW, InsightTypes.LATE_NIGHTS, InsightTypes.LAST_APP,
+            InsightTypes.FIRST_APP, InsightTypes.EARLY_CHRONOTYPE,
+        ),
+    ),
+    HABITS(
+        "Your habits",
+        listOf(
+            InsightTypes.TOP_APPS, InsightTypes.EARLY_TOP_APPS, InsightTypes.PEAK_HOURS,
+            InsightTypes.HEAVY_DAY, InsightTypes.WEEKEND_APP, InsightTypes.QUICK_CHECKS,
+        ),
+    ),
+    PEOPLE("People and places", listOf(InsightTypes.RELATIONSHIP_DRIFT, InsightTypes.COMMS_TIMING, InsightTypes.PLACE_RHYTHM)),
+}
+
+/** Feed order: pinned first, then by section. Types this version no longer produces are left out. */
+private fun arrange(insights: List<InsightEntity>): List<Pair<String, List<InsightEntity>>> {
+    val (pinned, rest) = insights.partition { it.pinned }
+    return (listOf("Pinned" to pinned) + Section.entries.map { section ->
+        section.title to rest.filter { it.type in section.types }.sortedBy { section.types.indexOf(it.type) }
+    }).filter { it.second.isNotEmpty() }
+}
+
+/** The one to show on Today: something happening now, else something that changed. */
+fun topInsight(insights: List<InsightEntity>): InsightEntity? =
+    (Section.NOW.types + Section.CHANGES.types).firstNotNullOfOrNull { type ->
+        insights.firstOrNull { it.type == type }
+    }
+
 @Composable
-fun InsightsScreen(container: AppContainer, onBack: () -> Unit) {
-    val context = LocalContext.current
-    LaunchedEffect(Unit) { InsightsScheduler.analyzeNow(context) }
-
-    val insights by container.database.insightDao().feed()
-        .collectAsStateWithLifecycle(initialValue = emptyList())
-    val scope = rememberCoroutineScope()
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .safeDrawingPadding()
-            .padding(16.dp),
+fun InsightsScreen(
+    insights: List<InsightEntity>?,
+    onDismiss: (InsightEntity) -> Unit,
+    onTogglePin: (InsightEntity) -> Unit,
+) {
+    val sections = remember(insights) { insights?.let(::arrange) }
+    LazyColumn(
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize(),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("← Back") }
-            Spacer(Modifier.weight(1f))
-            Text("Insights", style = MaterialTheme.typography.titleLarge)
-        }
-        Spacer(Modifier.height(8.dp))
-
-        if (insights.isEmpty()) {
-            Card {
-                Text(
-                    "First insights appear after your first full day of observation. " +
-                        "They start simple — a baseline snapshot, your top apps — and " +
-                        "grow more precise and more revealing as the weeks accumulate.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(16.dp),
-                )
-            }
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(insights, key = { it.id }) { insight ->
-                    InsightCard(
-                        insight = insight,
-                        onDismiss = {
-                            scope.launch { container.database.insightDao().dismiss(insight.id) }
-                        },
-                        onTogglePin = {
-                            scope.launch {
-                                container.database.insightDao().setPinned(insight.id, !insight.pinned)
-                            }
-                        },
+        item { TabHeader("Insights") }
+        if (sections?.isEmpty() == true) {
+            item {
+                SectionCard {
+                    Text(
+                        "The first insights appear after a full day. After two weeks Revela can " +
+                            "tell your usual days, nights and apps apart from one-offs.",
+                        style = MaterialTheme.typography.bodyMedium,
                     )
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun InsightCard(
-    insight: InsightEntity,
-    onDismiss: () -> Unit,
-    onTogglePin: () -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-
-    Card(modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    typeLabel(insight.type),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.weight(1f))
-                if (insight.pinned) {
-                    Text("pinned", style = MaterialTheme.typography.labelSmall)
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(insight.llmText ?: insight.text, style = MaterialTheme.typography.bodyLarge)
-
-            if (expanded) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    prettyPayload(insight.statPayload),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row {
-                    TextButton(onClick = onTogglePin) {
-                        Text(if (insight.pinned) "Unpin" else "Pin")
-                    }
-                    TextButton(onClick = onDismiss) { Text("Dismiss") }
-                }
+        sections?.forEach { (title, items) ->
+            item(key = title) { SectionTitle(title) }
+            items(items, key = { it.id }) { insight ->
+                InsightCard(insight, { onDismiss(insight) }, { onTogglePin(insight) }, Modifier.animateItem())
             }
         }
     }
 }
 
-private fun typeLabel(type: String): String = when (type) {
-    "periodic_rhythm" -> "Rhythm"
-    "habit_shift" -> "Something changed"
-    "unusual_day" -> "Unusual day"
-    "chronotype" -> "Chronotype"
-    "reflex_checks" -> "Quick checks"
-    "feedback_loop" -> "Connected patterns"
-    "routine" -> "Routine"
-    "baseline_snapshot" -> "Your baseline"
-    "early_top_apps" -> "Top apps so far"
-    "early_chronotype" -> "Day start"
-    "comms_timing" -> "Communication timing"
-    "relationship_drift" -> "Relationship drift"
-    "place_rhythm" -> "Place rhythm"
-    else -> "Pattern"
+/** Headline and detail are stored as the first line and the rest. */
+@Composable
+fun InsightText(insight: InsightEntity) {
+    val headline = insight.text.substringBefore('\n')
+    val detail = insight.text.substringAfter('\n', "")
+    Text(headline, style = MaterialTheme.typography.titleMedium)
+    if (detail.isNotEmpty()) {
+        Spacer(Modifier.height(4.dp))
+        Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
-private fun prettyPayload(payload: String): String =
-    runCatching {
-        val json = JSONObject(payload)
-        json.keys().asSequence().joinToString("\n") { key -> "$key: ${json.get(key)}" }
-    }.getOrDefault(payload)
+@Composable
+private fun InsightCard(insight: InsightEntity, onDismiss: () -> Unit, onTogglePin: () -> Unit, modifier: Modifier) {
+    val chart = remember(insight.statPayload) { parseChart(insight.statPayload) }
+    SectionCard(modifier = modifier) {
+        Row {
+            Column(Modifier.weight(1f)) { InsightText(insight) }
+            CardMenu(insight.pinned, onDismiss, onTogglePin)
+        }
+        chart?.let {
+            Spacer(Modifier.height(16.dp))
+            if (insight.type == InsightTypes.TOP_APPS) {
+                AppBars(it.labels.zip(it.values) { name, s -> AppTime(name, name, s) }, icon = null, emphasizeFirst = true)
+            } else {
+                InsightChart(it, insight.type)
+            }
+        }
+    }
+}
+
+@Composable
+private fun InsightChart(chart: Chart, type: String) {
+    BarChart(
+        labels = chart.labels,
+        values = chart.values,
+        highlight = chart.highlight,
+        format = { if (chart.unit == "seconds") formatDuration(it) else it.toInt().toString() },
+        describe = { i ->
+            when {
+                type == InsightTypes.PEAK_HOURS -> formatHour(i)
+                chart.labels[i].isNotEmpty() || chart.values.size <= 8 -> chart.labels[i]
+                i == chart.values.lastIndex -> "Latest week"
+                else -> "${chart.values.lastIndex - i} weeks ago"
+            }
+        },
+    )
+}
+
+@Composable
+private fun CardMenu(pinned: Boolean, onDismiss: () -> Unit, onTogglePin: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.offset(x = 12.dp, y = (-12).dp)) {
+        IconButton(onClick = { open = true }) {
+            Icon(painterResource(R.drawable.ic_more), contentDescription = "Options", tint = MaterialTheme.colorScheme.outline)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text(if (pinned) "Unpin" else "Pin to top") }, onClick = { open = false; onTogglePin() })
+            DropdownMenuItem(text = { Text("Don't show again") }, onClick = { open = false; onDismiss() })
+        }
+    }
+}
+
+private fun parseChart(payload: String): Chart? = runCatching {
+    val json = JSONObject(payload).getJSONObject("chart")
+    val labels = json.getJSONArray("labels")
+    val values = json.getJSONArray("values")
+    val highlight = json.getJSONArray("highlight")
+    Chart(
+        labels = List(labels.length()) { labels.getString(it) },
+        values = List(values.length()) { values.getDouble(it) },
+        highlight = List(highlight.length()) { highlight.getInt(it) }.toSet(),
+        unit = json.getString("unit"),
+    ).takeIf { it.values.isNotEmpty() }
+}.getOrNull()

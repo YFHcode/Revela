@@ -23,22 +23,11 @@ class LlmGateway(
     /** One cleared unit of outbound content. Constructible only from aggregates. */
     class LlmSafePayload private constructor(val content: String) {
         companion object {
-            /** Insight type + stat payload + templated text — what an insight card shows. */
-            fun insightStats(type: String, statPayload: String, templateText: String) =
-                LlmSafePayload("Insight type: $type\nNumbers: $statPayload\nReference wording: $templateText")
-
             /** The user's own typed question. */
             fun userQuestion(question: String) = LlmSafePayload(question)
 
             /** Rows from a whitelisted read-only query over rollup tables. */
             fun queryResult(rowsJson: String) = LlmSafePayload(rowsJson)
-
-            /** A community's pseudonym-safe member summary + time signature (no names). */
-            fun modeContext(memberSummary: String, timeSignature: String) =
-                LlmSafePayload("Members: $memberSummary\nWhen: $timeSignature")
-
-            /** A catalog of name-free daily series the model may propose pairings over. */
-            fun seriesCatalog(catalog: String) = LlmSafePayload(catalog)
         }
     }
 

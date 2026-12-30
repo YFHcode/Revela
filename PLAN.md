@@ -9,6 +9,12 @@ milestone-by-milestone work breakdown with acceptance criteria.
 
 ---
 
+> **Changed since this plan was written.** Free-form correlation, autocorrelation
+> rhythms, sequence mining, the graph and its "modes", and LLM narration were built
+> and then removed: on months of real data they produced findings that were
+> true-looking but meaningless. `HabitEngine` and the Typical day screen replace
+> them. See the README for how the app works today.
+
 ## 1. What we are building (one paragraph)
 
 An Android app that passively observes the owner's own device usage (app usage,

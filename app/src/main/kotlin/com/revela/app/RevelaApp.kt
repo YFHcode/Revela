@@ -47,7 +47,6 @@ class RevelaApp :
         val settings = container.settings
         if (settings.onboardingComplete && settings.captureEnabled && Permissions.hasUsageAccess(this)) {
             CaptureScheduler.ensureScheduled(this)
-            CaptureScheduler.captureNow(this)
             RollupScheduler.ensureScheduled(this)
             InsightsScheduler.ensureScheduled(this)
 

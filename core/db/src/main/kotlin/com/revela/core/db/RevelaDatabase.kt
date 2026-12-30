@@ -46,5 +46,4 @@ abstract class RevelaDatabase : RoomDatabase() {
     abstract fun llmAuditDao(): LlmAuditDao
     abstract fun commsDailyDao(): CommsDailyDao
     abstract fun placeDailyDao(): PlaceDailyDao
-    abstract fun modeDao(): ModeDao
 }

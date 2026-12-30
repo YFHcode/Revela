@@ -12,51 +12,6 @@ import kotlin.math.sqrt
  * become a horoscope.
  */
 
-/** §8.2 — periodicity via autocorrelation with a local-peak requirement. */
-object Periodicity {
-
-    data class Result(val periodDays: Int, val strength: Double, val cycles: Int)
-
-    fun detect(
-        values: DoubleArray,
-        minPeriod: Int = 2,
-        maxPeriodCap: Int = 35,
-        minDays: Int = 21,
-    ): Result? {
-        val n = values.size
-        if (n < minDays) return null
-
-        val mean = values.average()
-        val centered = DoubleArray(n) { values[it] - mean }
-        val denom = centered.sumOf { it * it }
-        if (denom < 1e-9) return null // constant series has no rhythm
-
-        val maxLag = min(maxPeriodCap, n / 3) // require >= 3 observed cycles
-        if (maxLag < minPeriod) return null
-
-        val acf = DoubleArray(maxLag + 1)
-        for (lag in 1..maxLag) {
-            var sum = 0.0
-            for (i in 0 until n - lag) sum += centered[i] * centered[i + lag]
-            acf[lag] = sum / denom
-        }
-
-        // Significance floor: white noise ACF has sd ~ 1/sqrt(n).
-        val threshold = max(0.3, 2.0 / sqrt(n.toDouble()))
-
-        var best: Result? = null
-        for (lag in max(2, minPeriod)..maxLag) {
-            val isPeak = acf[lag] >= threshold &&
-                acf[lag] > acf[lag - 1] &&
-                (lag == maxLag || acf[lag] > acf[lag + 1])
-            if (isPeak && (best == null || acf[lag] > best.strength)) {
-                best = Result(periodDays = lag, strength = acf[lag], cycles = n / lag)
-            }
-        }
-        return best
-    }
-}
-
 /** §8.6 — single change-point via best SSE split + effect-size gate. */
 object ChangePoint {
 
@@ -163,36 +118,5 @@ object Deviation {
         val hi = min(lo + 1, sorted.size - 1)
         val frac = pos - lo
         return sorted[lo] * (1 - frac) + sorted[hi] * frac
-    }
-}
-
-/** Chronotype / social jetlag: weekday vs weekend first-unlock shift. */
-object Chronotype {
-
-    data class Result(
-        val weekdayMedianMin: Double,
-        val weekendMedianMin: Double,
-        val shiftMin: Double,
-    )
-
-    fun detect(
-        weekdayMinutes: DoubleArray,
-        weekendMinutes: DoubleArray,
-        minWeekdayDays: Int = 4,
-        minWeekendDays: Int = 2,
-        minShiftMin: Double = 20.0,
-    ): Result? {
-        if (weekdayMinutes.size < minWeekdayDays || weekendMinutes.size < minWeekendDays) return null
-        val wd = median(weekdayMinutes)
-        val we = median(weekendMinutes)
-        val shift = we - wd
-        if (abs(shift) < minShiftMin) return null
-        return Result(wd, we, shift)
-    }
-
-    private fun median(values: DoubleArray): Double {
-        val s = values.sorted()
-        val mid = s.size / 2
-        return if (s.size % 2 == 1) s[mid] else (s[mid - 1] + s[mid]) / 2.0
     }
 }

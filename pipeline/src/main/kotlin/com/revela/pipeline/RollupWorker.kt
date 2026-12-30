@@ -14,6 +14,7 @@ class RollupWorker(
         val owner = applicationContext as? PipelineGraphOwner ?: return Result.failure()
         return try {
             owner.pipelineGraph.rollupRunner.runOnce()
+            owner.pipelineGraph.rollupRunner.runPlaces()
             Result.success()
         } catch (e: CancellationException) {
             throw e

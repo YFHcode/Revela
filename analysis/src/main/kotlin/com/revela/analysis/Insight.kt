@@ -1,0 +1,104 @@
+package com.revela.analysis
+
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.round
+import kotlin.math.roundToInt
+
+/** A generated insight, ready to persist. */
+data class InsightDraft(
+    val type: String,
+    /** Stable identity for UPSERT so the feed never repeats itself. */
+    val dedupeKey: String,
+    /** 0..1; also the order within a section of the feed. */
+    val confidence: Double,
+    val windowStart: Long,
+    val windowEnd: Long,
+    /** The numbers behind the insight, as JSON. May carry a "chart" (see [Chart]). */
+    val statPayload: String,
+    /** Headline on the first line, supporting detail after it. Neutral: no judgment, no goals. */
+    val text: String,
+    /** ",id,id," of contacts/places this insight is about, so entity deletion cascades. */
+    val entityIds: String? = null,
+)
+
+object InsightTypes {
+    const val WEEK_RECAP = "week_recap"
+    const val UNUSUAL_DAY = "unusual_day"
+    const val HABIT_SHIFT = "habit_shift"
+    const val SLEEP_WINDOW = "sleep_window"
+    const val SLEEP_SHIFT = "sleep_shift"
+    const val LATE_NIGHTS = "late_nights"
+    const val TOP_APPS = "top_apps"
+    const val HEAVY_DAY = "heavy_day"
+    const val WEEKEND_APP = "weekend_app"
+    const val PEAK_HOURS = "peak_hours"
+    const val FIRST_APP = "first_app"
+    const val LAST_APP = "last_app"
+    const val QUICK_CHECKS = "quick_checks"
+
+    // First two weeks, before the types above have enough history.
+    const val BASELINE_SNAPSHOT = "baseline_snapshot"
+    const val EARLY_TOP_APPS = "early_top_apps"
+    const val EARLY_CHRONOTYPE = "early_chronotype"
+
+    // Communication timing, places.
+    const val COMMS_TIMING = "comms_timing"
+    const val RELATIONSHIP_DRIFT = "relationship_drift"
+    const val PLACE_RHYTHM = "place_rhythm"
+}
+
+/** A small bar chart that shows an insight's evidence. */
+data class Chart(
+    val labels: List<String>,
+    val values: List<Double>,
+    /** Bars the headline is about. */
+    val highlight: Set<Int>,
+    /** "seconds" or "count". */
+    val unit: String = "seconds",
+) {
+    fun toJson(): String =
+        """{"labels":[${labels.joinToString(",") { it.json() }}],""" +
+            """"values":[${values.joinToString(",") { it.r2().toString() }}],""" +
+            """"highlight":[${highlight.sorted().joinToString(",")}],"unit":"$unit"}"""
+}
+
+internal fun String.json(): String =
+    "\"" + replace("\\", "\\\\").replace("\"", "\\\"").replace(Regex("\\p{Cntrl}"), " ") + "\""
+
+/** Shared human formatting for insight text. */
+internal object InsightFormat {
+
+    fun value(value: Double, unit: SeriesUnit): String = when (unit) {
+        SeriesUnit.SECONDS -> duration(value)
+        SeriesUnit.COUNT -> value.roundToInt().toString()
+    }
+
+    fun duration(seconds: Double): String {
+        val minutes = (seconds / 60).roundToInt()
+        return when {
+            minutes >= 60 && minutes % 60 == 0 -> "${minutes / 60}h"
+            minutes >= 60 -> "${minutes / 60}h ${minutes % 60}m"
+            minutes > 0 -> "${minutes}m"
+            else -> "under a minute"
+        }
+    }
+
+    fun clock(minutesOfDay: Double): String {
+        val m = Math.floorMod(minutesOfDay.roundToInt(), 24 * 60)
+        return "%02d:%02d".format(Locale.US, m / 60, m % 60)
+    }
+
+    fun date(dayKey: String): String =
+        LocalDate.parse(dayKey).format(DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH))
+}
+
+/** Round to 2 decimals; Double.toString always uses '.', keeping JSON valid in any locale. */
+internal fun Double.r2(): Double = round(this * 100) / 100
+
+internal fun List<Double>.median(): Double {
+    val s = sorted()
+    val mid = s.size / 2
+    return if (s.size % 2 == 1) s[mid] else (s[mid - 1] + s[mid]) / 2.0
+}

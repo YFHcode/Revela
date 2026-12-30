@@ -4,7 +4,10 @@ import com.revela.core.model.CollectorSource
 import com.revela.core.model.EventLog
 import com.revela.core.model.EventType
 import com.revela.core.model.RawEvent
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -94,6 +97,20 @@ class UsageStatsCollectorTest {
         UsageStatsCollector(FakeSource(emptyList()), log) { now }.collectOnce()
         assertTrue(log.appended.isEmpty())
         assertEquals(now - UsageStatsCollector.SAFETY_LAG_MS, log.cursors[UsageStatsCollector.CURSOR_KEY])
+    }
+
+    @Test
+    fun `overlapping runs do not log events twice`() = runTest {
+        val log = object : EventLog {
+            val inner = FakeEventLog()
+            override suspend fun cursor(cursorKey: String): Long? =
+                inner.cursor(cursorKey).also { yield() } // let the other run in between read and write
+            override suspend fun appendAndAdvance(events: List<RawEvent>, cursorKey: String, cursorValue: Long) =
+                inner.appendAndAdvance(events, cursorKey, cursorValue)
+        }
+        val collector = UsageStatsCollector(FakeSource(listOf(event(now - 60_000))), log) { now }
+        listOf(launch { collector.collectOnce() }, launch { collector.collectOnce() }).joinAll()
+        assertEquals(1, log.inner.appended.size)
     }
 
     @Test

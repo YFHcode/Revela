@@ -94,9 +94,8 @@ data class PlaceDailyEntity(
 )
 
 /**
- * A recurring "mode" — a community from graph detection (§8.10/§11). Derived,
- * rebuilt each analysis run. The LLM names/describes it (llm_name/llm_desc);
- * template_name is the always-present on-device fallback.
+ * No longer written: community detection over six-hour windows only ever found
+ * "apps used in the evening". Kept so the schema (and existing installs) stay valid.
  */
 @Entity(tableName = "modes", indices = [Index(value = ["dedupe_key"], unique = true)])
 data class ModeEntity(

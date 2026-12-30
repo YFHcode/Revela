@@ -64,6 +64,22 @@ class RollupProcessorTest {
     }
 
     @Test
+    fun `moving between screens of one app is one open`() {
+        val result = processor.process(
+            listOf(
+                event(EventType.APP_FOREGROUND, "2026-07-10T10:00:00", "app.a"),
+                event(EventType.APP_BACKGROUND, "2026-07-10T10:01:00", "app.a"),
+                event(EventType.APP_FOREGROUND, "2026-07-10T10:01:00.200", "app.a"),
+                event(EventType.APP_BACKGROUND, "2026-07-10T10:03:00", "app.a"),
+                event(EventType.APP_FOREGROUND, "2026-07-10T10:20:00", "app.a"),
+                event(EventType.APP_BACKGROUND, "2026-07-10T10:21:00", "app.a"),
+            ),
+        )
+        assertEquals(listOf(180, 60), result.sessions.map { it.durationS })
+        assertEquals(2, result.daily.single().openCount)
+    }
+
+    @Test
     fun `session crossing an hour boundary is split in usage_hourly`() {
         val result = processor.process(
             listOf(

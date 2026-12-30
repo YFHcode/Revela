@@ -1,84 +1,129 @@
 package com.revela.app.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.revela.app.AppContainer
+import com.revela.app.R
+import kotlinx.coroutines.launch
 
-sealed interface Screen {
-    data object Onboarding : Screen
-    data object Home : Screen
-    data object Dashboard : Screen
-    data object Insights : Screen
-    data object Modes : Screen
-    data object Chat : Screen
-    data object Settings : Screen
-    data object Sources : Screen
-    data object ManageData : Screen
-    data object Audit : Screen
-    data object DebugLog : Screen
+/** [back] is where the system back button leads; null leaves the app. */
+enum class Screen(val back: Screen?, val tab: String? = null, val icon: Int = 0) {
+    Onboarding(null),
+    Today(null, "Today", R.drawable.ic_today),
+    Insights(Today, "Insights", R.drawable.ic_insights),
+    Rhythm(Today, "Typical day", R.drawable.ic_rhythm),
+    Ask(Today, "Ask", R.drawable.ic_ask),
+    Settings(Today),
+    Sources(Settings),
+    ManageData(Settings),
+    Audit(Settings),
+    RawLog(Settings),
 }
 
 @Composable
 fun RevelaRoot(container: AppContainer) {
-    var screen: Screen by remember {
-        mutableStateOf(if (container.settings.onboardingComplete) Screen.Home else Screen.Onboarding)
+    var screen by rememberSaveable {
+        mutableStateOf(if (container.settings.onboardingComplete) Screen.Today else Screen.Onboarding)
     }
+    val saved = rememberSaveableStateHolder() // keeps each tab's scroll position
+    val scope = rememberCoroutineScope()
+    val chat = remember { ChatSession(container.queryEngine, scope) }
 
-    when (screen) {
-        Screen.Onboarding -> OnboardingScreen(
-            container = container,
-            onFinished = { screen = Screen.Home },
-        )
-        Screen.Home -> HomeScreen(
-            container = container,
-            onOpenDashboard = { screen = Screen.Dashboard },
-            onOpenInsights = { screen = Screen.Insights },
-            onOpenModes = { screen = Screen.Modes },
-            onOpenChat = { screen = Screen.Chat },
-            onOpenSettings = { screen = Screen.Settings },
-            onOpenDebugLog = { screen = Screen.DebugLog },
-        )
-        Screen.Dashboard -> DashboardScreen(
-            container = container,
-            onBack = { screen = Screen.Home },
-        )
-        Screen.Insights -> InsightsScreen(
-            container = container,
-            onBack = { screen = Screen.Home },
-        )
-        Screen.Modes -> ModesScreen(
-            container = container,
-            onBack = { screen = Screen.Home },
-        )
-        Screen.Chat -> ChatScreen(
-            container = container,
-            onBack = { screen = Screen.Home },
-        )
-        Screen.Settings -> SettingsScreen(
-            container = container,
-            onBack = { screen = Screen.Home },
-            onOpenAudit = { screen = Screen.Audit },
-            onOpenSources = { screen = Screen.Sources },
-            onOpenManageData = { screen = Screen.ManageData },
-        )
-        Screen.Sources -> SourcesScreen(
-            container = container,
-            onBack = { screen = Screen.Settings },
-        )
-        Screen.ManageData -> ManageDataScreen(
-            container = container,
-            onBack = { screen = Screen.Settings },
-        )
-        Screen.Audit -> AuditScreen(
-            container = container,
-            onBack = { screen = Screen.Settings },
-        )
-        Screen.DebugLog -> DebugLogScreen(
-            container = container,
-            onBack = { screen = Screen.Home },
-        )
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (screen != Screen.Onboarding) container.refresh()
+    }
+    BackHandler(enabled = screen.back != null) { screen = screen.back!! }
+    val goBack = { screen = screen.back ?: Screen.Today }
+
+    Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
+        bottomBar = { if (screen.tab != null) TabBar(screen) { screen = it } },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+            saved.SaveableStateProvider(screen) {
+                when (screen) {
+                    Screen.Onboarding -> OnboardingScreen(container) {
+                        screen = Screen.Today
+                        container.refresh()
+                    }
+                    Screen.Today -> {
+                        val today by container.today.collectAsStateWithLifecycle()
+                        val insights by container.insights.collectAsStateWithLifecycle()
+                        val refreshing by container.refreshing.collectAsStateWithLifecycle()
+                        TodayScreen(
+                            state = today,
+                            topInsight = insights?.let(::topInsight),
+                            refreshing = refreshing,
+                            paused = !container.settings.captureEnabled,
+                            icon = container.appInfo::icon,
+                            onOpenSettings = { screen = Screen.Settings },
+                            onOpenInsights = { screen = Screen.Insights },
+                        )
+                    }
+                    Screen.Insights -> {
+                        val insights by container.insights.collectAsStateWithLifecycle()
+                        val dao = container.database.insightDao()
+                        InsightsScreen(
+                            insights = insights,
+                            onDismiss = { scope.launch { dao.dismiss(it.id) } },
+                            onTogglePin = { scope.launch { dao.setPinned(it.id, !it.pinned) } },
+                        )
+                    }
+                    Screen.Rhythm -> {
+                        val rhythm by container.rhythm.collectAsStateWithLifecycle()
+                        RhythmScreen(rhythm, container.appInfo::icon)
+                    }
+                    Screen.Ask -> ChatScreen(chat, container.llmConfig.active) { screen = Screen.Settings }
+                    Screen.Settings -> SettingsScreen(
+                        container = container,
+                        onBack = goBack,
+                        onOpen = { screen = it },
+                    )
+                    Screen.Sources -> SourcesScreen(container, goBack)
+                    Screen.ManageData -> ManageDataScreen(container, goBack)
+                    Screen.Audit -> AuditScreen(container, goBack)
+                    Screen.RawLog -> DebugLogScreen(container, goBack)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun TabBar(current: Screen, onSelect: (Screen) -> Unit) {
+    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+        Screen.entries.forEach { target ->
+            val title = target.tab ?: return@forEach
+            NavigationBarItem(
+                selected = target == current,
+                onClick = { onSelect(target) },
+                icon = { Icon(painterResource(target.icon), contentDescription = null) },
+                label = { Text(title) },
+            )
+        }
     }
 }

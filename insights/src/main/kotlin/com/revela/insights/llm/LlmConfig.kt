@@ -12,17 +12,15 @@ class LlmConfig(context: Context) {
         get() = secret.get()
         set(value) = secret.set(value)
 
-    /** Master switch; off reverts everything to templates instantly. */
+    /** Master switch for the chat, the only feature that uses the network. */
     var enabled: Boolean
         get() = prefs.getBoolean("enabled", true)
         set(value) = prefs.edit().putBoolean("enabled", value).apply()
 
-    /** User-selected model, used for both narration and query. */
+    /** User-selected model for the chat. */
     var model: String
         get() = prefs.getString("model", DEFAULT_MODEL)!!
         set(value) = prefs.edit().putString("model", value).apply()
-
-    val narrationModel: String get() = model
 
     val queryModel: String get() = model
 

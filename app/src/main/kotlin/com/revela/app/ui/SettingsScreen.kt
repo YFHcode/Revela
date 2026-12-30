@@ -9,7 +9,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -42,9 +43,7 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     container: AppContainer,
     onBack: () -> Unit,
-    onOpenAudit: () -> Unit,
-    onOpenSources: () -> Unit,
-    onOpenManageData: () -> Unit,
+    onOpen: (Screen) -> Unit,
 ) {
     val context = LocalContext.current
     val settings = container.settings
@@ -67,7 +66,7 @@ fun SettingsScreen(
             val found = container.llmGateway.listModels()
             testResult = if (found != null) {
                 models = found
-                "Key works — ${found.size} usable models available."
+                "Key works. ${found.size} usable models available."
             } else {
                 "Couldn't verify the key. Check it (and your connection) and try again."
             }
@@ -78,21 +77,17 @@ fun SettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .safeDrawingPadding()
-            .padding(16.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("← Back") }
-            Spacer(Modifier.weight(1f))
-            Text("Settings", style = MaterialTheme.typography.titleLarge)
-        }
+        BackHeader("Settings", onBack)
 
         Card {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SettingSwitch(
                     title = "Observation",
-                    description = "Pause to stop collecting entirely. Nothing is recorded while paused.",
+                    description = "${settings.observedDays()} days so far. Nothing is recorded while paused.",
                     checked = captureEnabled,
                     onCheckedChange = { enabled ->
                         captureEnabled = enabled
@@ -120,10 +115,10 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Button(onClick = onOpenSources, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = { onOpen(Screen.Sources) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Manage sources")
                 }
-                OutlinedButton(onClick = onOpenManageData, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { onOpen(Screen.ManageData) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Places & contacts")
                 }
             }
@@ -131,20 +126,19 @@ fun SettingsScreen(
 
         Card {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("AI narration & chat", style = MaterialTheme.typography.titleMedium)
+                Text("AI chat", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Optional. With your own OpenAI API key, insights get richer " +
-                        "wording and you can ask questions about your patterns. Only " +
-                        "aggregated numbers ever leave the device — see the audit " +
-                        "log below. Without a key, everything still works on " +
-                        "built-in wording.",
+                    "Optional. With your own OpenAI key you can ask questions about " +
+                        "your data. Your questions and summary numbers are sent; raw " +
+                        "events, contacts and places are not. Everything else in Revela " +
+                        "works on this phone alone.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (hasKey) {
                     SettingSwitch(
-                        title = "Use AI features",
-                        description = "Off reverts to built-in wording instantly.",
+                        title = "Use AI chat",
+                        description = "Off stops all network use.",
                         checked = llmEnabled,
                         onCheckedChange = {
                             llmEnabled = it
@@ -224,13 +218,17 @@ fun SettingsScreen(
                         Text("Save key")
                     }
                 }
-                TextButton(onClick = onOpenAudit) {
-                    Text("What left the device →")
+                TextButton(onClick = { onOpen(Screen.Audit) }) {
+                    Text("What left the device")
                 }
             }
         }
 
-        Card {
+        OutlinedButton(onClick = { onOpen(Screen.RawLog) }, modifier = Modifier.fillMaxWidth()) {
+            Text("Raw event log")
+        }
+
+        Card(Modifier.padding(bottom = 24.dp)) {
             Column(Modifier.padding(16.dp)) {
                 Text("Delete everything", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))

@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Upsert
+import com.revela.core.model.EventType
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -14,14 +15,17 @@ interface EventDao {
     @Query("SELECT * FROM events ORDER BY ts DESC LIMIT :limit")
     fun recent(limit: Int): Flow<List<EventEntity>>
 
-    @Query("SELECT COUNT(*) FROM events")
-    fun count(): Flow<Long>
+    @Query("SELECT MIN(ts) FROM events WHERE type = :type")
+    suspend fun oldestTs(type: EventType): Long?
 
-    @Query("SELECT MIN(ts) FROM events")
-    fun oldestTs(): Flow<Long?>
+    @Query("SELECT MAX(ts) FROM events WHERE type = :type")
+    suspend fun newestTs(type: EventType): Long?
 
-    @Query("SELECT * FROM events ORDER BY ts")
-    suspend fun allOrdered(): List<EventEntity>
+    @Query("SELECT * FROM events WHERE ts >= :fromTs AND ts < :toTs AND type NOT IN (:excluded) ORDER BY ts")
+    suspend fun between(fromTs: Long, toTs: Long, excluded: List<EventType>): List<EventEntity>
+
+    @Query("SELECT * FROM events WHERE type = :type ORDER BY ts")
+    suspend fun ofType(type: EventType): List<EventEntity>
 }
 
 @Dao
@@ -29,11 +33,11 @@ interface SessionDao {
     @Insert
     suspend fun insertAll(sessions: List<SessionEntity>)
 
-    @Query("DELETE FROM sessions")
-    suspend fun clear()
+    @Query("DELETE FROM sessions WHERE day_key >= :from AND day_key < :until")
+    suspend fun clear(from: String, until: String)
 
-    @Query("SELECT * FROM sessions ORDER BY start_ts")
-    suspend fun allOrdered(): List<SessionEntity>
+    @Query("SELECT * FROM sessions WHERE day_key >= :from ORDER BY start_ts")
+    suspend fun since(from: String): List<SessionEntity>
 }
 
 @Dao
@@ -41,14 +45,11 @@ interface UsageHourlyDao {
     @Insert
     suspend fun insertAll(rows: List<UsageHourlyEntity>)
 
-    @Query("DELETE FROM usage_hourly")
-    suspend fun clear()
+    @Query("DELETE FROM usage_hourly WHERE date >= :from AND date < :until")
+    suspend fun clear(from: String, until: String)
 
     @Query("SELECT * FROM usage_hourly WHERE date >= :minDate")
     fun since(minDate: String): Flow<List<UsageHourlyEntity>>
-
-    @Query("SELECT * FROM usage_hourly ORDER BY date, hour")
-    suspend fun all(): List<UsageHourlyEntity>
 }
 
 @Dao
@@ -56,11 +57,8 @@ interface UsageDailyDao {
     @Insert
     suspend fun insertAll(rows: List<UsageDailyEntity>)
 
-    @Query("DELETE FROM usage_daily")
-    suspend fun clear()
-
-    @Query("SELECT * FROM usage_daily WHERE date = :date ORDER BY total_seconds DESC LIMIT :limit")
-    fun topForDate(date: String, limit: Int): Flow<List<UsageDailyEntity>>
+    @Query("DELETE FROM usage_daily WHERE date >= :from AND date < :until")
+    suspend fun clear(from: String, until: String)
 
     @Query("SELECT * FROM usage_daily ORDER BY date")
     suspend fun all(): List<UsageDailyEntity>
@@ -71,8 +69,8 @@ interface DaySummaryDao {
     @Insert
     suspend fun insertAll(rows: List<DaySummaryEntity>)
 
-    @Query("DELETE FROM day_summary")
-    suspend fun clear()
+    @Query("DELETE FROM day_summary WHERE date >= :from AND date < :until")
+    suspend fun clear(from: String, until: String)
 
     @Query("SELECT * FROM day_summary ORDER BY date DESC LIMIT :limit")
     fun recent(limit: Int): Flow<List<DaySummaryEntity>>
@@ -137,8 +135,8 @@ interface CommsDailyDao {
     @Insert
     suspend fun insertAll(rows: List<CommsDailyEntity>)
 
-    @Query("DELETE FROM comms_daily")
-    suspend fun clear()
+    @Query("DELETE FROM comms_daily WHERE date >= :from AND date < :until")
+    suspend fun clear(from: String, until: String)
 
     @Query("SELECT * FROM comms_daily ORDER BY date")
     suspend fun all(): List<CommsDailyEntity>
@@ -157,31 +155,6 @@ interface PlaceDailyDao {
 }
 
 @Dao
-interface ModeDao {
-    @Insert
-    suspend fun insert(mode: ModeEntity): Long
-
-    @Query("SELECT * FROM modes WHERE dedupe_key = :key LIMIT 1")
-    suspend fun byDedupeKey(key: String): ModeEntity?
-
-    @Query("UPDATE modes SET llm_name = :name, llm_desc = :desc WHERE id = :id")
-    suspend fun setLlm(id: Long, name: String, desc: String)
-
-    @Query("SELECT * FROM modes ORDER BY strength DESC")
-    fun all(): Flow<List<ModeEntity>>
-
-    @Query("SELECT * FROM modes WHERE llm_name IS NULL ORDER BY strength DESC LIMIT :limit")
-    suspend fun needingNaming(limit: Int): List<ModeEntity>
-
-    /** Remove modes whose member set is no longer detected (keeps the table current). */
-    @Query("DELETE FROM modes WHERE dedupe_key NOT IN (:keepKeys)")
-    suspend fun deleteNotIn(keepKeys: List<String>)
-
-    @Query("DELETE FROM modes")
-    suspend fun clear()
-}
-
-@Dao
 interface InsightDao {
     @Insert
     suspend fun insert(insight: InsightEntity): Long
@@ -191,7 +164,7 @@ interface InsightDao {
 
     /**
      * Refresh numbers/text of an existing insight, preserving created_ts and
-     * pin/dismiss state. Clears llm_text: the narration referenced old numbers.
+     * pin/dismiss state.
      */
     @Query(
         "UPDATE insights SET stat_payload = :payload, text = :text, confidence = :confidence, " +
@@ -206,16 +179,11 @@ interface InsightDao {
         windowEnd: Long,
     )
 
-    @Query(
-        "SELECT * FROM insights WHERE dismissed = 0 AND llm_text IS NULL " +
-            "AND type NOT IN (:excludedTypes) ORDER BY created_ts DESC LIMIT :limit",
-    )
-    suspend fun needingNarration(excludedTypes: List<String>, limit: Int): List<InsightEntity>
+    /** Drop insights the latest analysis no longer supports; the user's pins and dismissals stay. */
+    @Query("DELETE FROM insights WHERE dismissed = 0 AND pinned = 0 AND dedupe_key NOT IN (:current)")
+    suspend fun deleteStale(current: List<String>)
 
-    @Query("UPDATE insights SET llm_text = :llmText WHERE id = :id")
-    suspend fun setLlmText(id: Long, llmText: String)
-
-    @Query("SELECT * FROM insights WHERE dismissed = 0 ORDER BY pinned DESC, created_ts DESC")
+    @Query("SELECT * FROM insights WHERE dismissed = 0 ORDER BY pinned DESC, confidence DESC")
     fun feed(): Flow<List<InsightEntity>>
 
     @Query("UPDATE insights SET dismissed = 1 WHERE id = :id")

@@ -45,7 +45,7 @@ class MigrationTest {
             runBlocking {
                 val label = "from v$version"
                 assertEquals(label, versions.last(), db.openHelper.writableDatabase.version)
-                assertEquals(label, listOf(1000L, 2000L), db.eventDao().allOrdered().map { it.ts })
+                assertEquals(label, listOf(1000L, 2000L), db.eventDao().between(0, Long.MAX_VALUE, emptyList()).map { it.ts })
                 assertEquals(label, 2000L, db.watermarkDao().value("usage"))
                 assertEquals(label, "Ada", db.trackedEntityDao().byId(7)?.displayName)
 

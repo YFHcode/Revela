@@ -3,32 +3,34 @@ package com.revela.core.db
 import androidx.room.withTransaction
 import com.revela.core.model.RollupResult
 
-/** Atomically replaces all rollup tables with a freshly computed result. */
+/** Atomically replaces rollup rows for a range of days; everything outside it is untouched. */
 class RollupWriter(private val db: RevelaDatabase) {
 
-    suspend fun replaceAll(result: RollupResult) {
+    /** Rows of [result] and [comms] must already be limited to [from] (inclusive) .. [until] (exclusive). */
+    suspend fun replaceRange(
+        from: String,
+        until: String,
+        result: RollupResult,
+        comms: List<CommsDailyEntity>,
+    ) {
         db.withTransaction {
-            db.sessionDao().clear()
-            db.usageHourlyDao().clear()
-            db.usageDailyDao().clear()
-            db.daySummaryDao().clear()
+            db.sessionDao().clear(from, until)
+            db.usageHourlyDao().clear(from, until)
+            db.usageDailyDao().clear(from, until)
+            db.daySummaryDao().clear(from, until)
+            db.commsDailyDao().clear(from, until)
 
             db.sessionDao().insertAll(result.sessions.map { it.toEntity() })
             db.usageHourlyDao().insertAll(result.hourly.map { it.toEntity() })
             db.usageDailyDao().insertAll(result.daily.map { it.toEntity() })
             db.daySummaryDao().insertAll(result.days.map { it.toEntity() })
+            db.commsDailyDao().insertAll(comms)
         }
     }
 
-    /** Replace the Phase-2 rollup tables (comms + place dwell). */
-    suspend fun replacePhase2(
-        comms: List<CommsDailyEntity>,
-        places: List<PlaceDailyEntity>,
-    ) {
+    suspend fun replacePlaces(places: List<PlaceDailyEntity>) {
         db.withTransaction {
-            db.commsDailyDao().clear()
             db.placeDailyDao().clear()
-            db.commsDailyDao().insertAll(comms)
             db.placeDailyDao().insertAll(places)
         }
     }

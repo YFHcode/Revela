@@ -2,6 +2,7 @@ package com.revela.app
 
 import android.content.Context
 import android.content.Intent
+import com.revela.analysis.HourRow
 import com.revela.capture.AndroidUsageEventSource
 import com.revela.capture.CalendarCollector
 import com.revela.capture.CaptureGraph
@@ -14,30 +15,56 @@ import com.revela.capture.Phase2Scheduler
 import com.revela.capture.UsageStatsCollector
 import com.revela.core.db.DatabaseFactory
 import com.revela.core.db.DbKeyManager
+import com.revela.core.db.InsightEntity
 import com.revela.core.db.RevelaDatabase
 import com.revela.core.db.RoomEventLog
+import com.revela.core.model.DayKeys
 import com.revela.insights.AnalysisRunner
 import com.revela.insights.InsightsGraph
 import com.revela.insights.InsightsScheduler
-import com.revela.insights.llm.HypothesisProposer
 import com.revela.insights.llm.LlmConfig
 import com.revela.insights.llm.LlmGateway
-import com.revela.insights.llm.ModeNamer
-import com.revela.insights.llm.OpenAiNarrator
 import com.revela.insights.llm.QueryEngine
 import com.revela.pipeline.PipelineGraph
 import com.revela.pipeline.RollupRunner
 import com.revela.pipeline.RollupScheduler
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.system.exitProcess
 
 /** Manual DI. Single-user app; a service locator is all we need. */
-class AppContainer(context: Context) {
+@OptIn(ExperimentalCoroutinesApi::class)
+class AppContainer(
+    context: Context,
+    openDatabase: (Context) -> RevelaDatabase = DatabaseFactory::create,
+) {
 
     private val appContext = context.applicationContext
 
+    /** Outlives screens, so leaving the app does not abandon a refresh halfway. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     val settings: SettingsStore by lazy { SettingsStore(appContext) }
 
-    val database: RevelaDatabase by lazy { DatabaseFactory.create(appContext) }
+    val database: RevelaDatabase by lazy { openDatabase(appContext) }
+
+    val appInfo: AppInfo by lazy { AppInfo(appContext) }
 
     private val eventLog by lazy { RoomEventLog(database) }
 
@@ -68,7 +95,7 @@ class AppContainer(context: Context) {
     }
 
     val pipelineGraph: PipelineGraph by lazy {
-        PipelineGraph(rollupRunner = RollupRunner(database))
+        PipelineGraph(rollupRunner = RollupRunner(database, appInfo::ignoredPackages))
     }
 
     val llmConfig: LlmConfig by lazy { LlmConfig(appContext) }
@@ -78,21 +105,60 @@ class AppContainer(context: Context) {
     val queryEngine: QueryEngine by lazy { QueryEngine(database, llmGateway, llmConfig) }
 
     val insightsGraph: InsightsGraph by lazy {
-        InsightsGraph(
-            analysisRunner = AnalysisRunner(
-                db = database,
-                appLabel = ::appLabel,
-                narrator = OpenAiNarrator(llmGateway, llmConfig),
-                modeNamer = ModeNamer(llmGateway, llmConfig),
-                hypothesisProposer = HypothesisProposer(llmGateway, llmConfig),
-            ),
-        )
+        InsightsGraph(analysisRunner = AnalysisRunner(db = database, appLabel = appInfo::label))
     }
 
-    private fun appLabel(pkg: String): String = runCatching {
-        val pm = appContext.packageManager
-        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-    }.getOrDefault(pkg.substringAfterLast('.'))
+    // --- Screen state ------------------------------------------------------
+    // Screens show what is stored right away; refresh() then updates the tables
+    // and these flows follow.
+
+    private val now = MutableStateFlow(System.currentTimeMillis())
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing
+
+    private val hours: Flow<List<HourRow>> = now
+        .map { LocalDate.parse(DayKeys.dayKey(it, ZoneId.systemDefault())).minusDays(HISTORY_DAYS).toString() }
+        .flatMapLatest { database.usageHourlyDao().since(it) }
+        .map { rows -> rows.map { HourRow(it.date, it.hour, it.appPkg, it.totalSeconds) } }
+
+    val today: StateFlow<TodayState?> by lazy {
+        combine(now, database.daySummaryDao().recent(8), hours) { now, summaries, hours ->
+            TodayState.build(summaries, hours, now, ZoneId.systemDefault(), appInfo::label)
+        }.shared()
+    }
+
+    val rhythm: StateFlow<RhythmState?> by lazy {
+        combine(now, hours) { now, hours ->
+            RhythmState.build(hours, DayKeys.dayKey(now, ZoneId.systemDefault()), appInfo::label)
+        }.shared()
+    }
+
+    val insights: StateFlow<List<InsightEntity>?> by lazy { database.insightDao().feed().shared() }
+
+    private fun <T> Flow<T>.shared(): StateFlow<T?> =
+        conflate().stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Bring everything up to date; called whenever the app comes to the foreground. */
+    fun refresh() {
+        if (!_refreshing.compareAndSet(expect = false, update = true)) return
+        now.value = System.currentTimeMillis()
+        scope.launch {
+            try {
+                if (settings.captureEnabled && Permissions.hasUsageAccess(appContext)) {
+                    captureGraph.usageStatsCollector.collectOnce()
+                }
+                pipelineGraph.rollupRunner.runOnce()
+                insightsGraph.analysisRunner.runIfStale()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                // Stored data stays on screen; the periodic workers retry.
+                android.util.Log.w("Revela", "Refresh failed", t)
+            } finally {
+                _refreshing.value = false
+            }
+        }
+    }
 
     /** Full removal of one contact/place (D6): events, rollups, insights, entity. */
     suspend fun deleteEntity(id: Long) {
@@ -105,6 +171,7 @@ class AppContainer(context: Context) {
      * state. Destructive by design — always behind a confirmation dialog.
      */
     fun fullWipeAndRestart() {
+        scope.cancel()
         CaptureScheduler.cancel(appContext)
         Phase2Scheduler.cancel(appContext)
         RollupScheduler.cancel(appContext)
@@ -118,5 +185,9 @@ class AppContainer(context: Context) {
         intent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         appContext.startActivity(intent)
         exitProcess(0)
+    }
+
+    private companion object {
+        const val HISTORY_DAYS = 28L
     }
 }

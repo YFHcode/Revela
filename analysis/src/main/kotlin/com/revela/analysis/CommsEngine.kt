@@ -35,12 +35,13 @@ class CommsEngine(
         val drafts = mutableListOf<InsightDraft>()
         val byContact = contactDays.filter { it.dayKey < todayKey }.groupBy { it.contactId }
 
-        for ((contactId, days) in byContact) {
+        for ((contactId, days) in byContact.entries.sortedByDescending { (_, d) -> d.sumOf { it.msgCount } }) {
             val ref = contacts[contactId] ?: continue
             timingDraft(ref, days, now)?.let { drafts += it }
             driftDraft(ref, days, now)?.let { drafts += it }
         }
-        return drafts
+        // The people heard from most; a card per contact would bury everything else.
+        return drafts.groupBy { it.type }.values.flatMap { it.take(MAX_PER_TYPE) }
     }
 
     /** Communication timing: the hour band where most messages with a contact land. */
@@ -51,9 +52,10 @@ class CommsEngine(
         val hist = IntArray(24)
         for (d in days) for (h in 0..23) hist[h] += d.byHour[h]
 
-        val (bandStart, bandShare) = peakBand(hist, total)
+        val (band, bandShare) = peakBand(hist, total)
         if (bandShare < 0.5) return null // no clear timing → stay quiet
-        val bandEnd = (bandStart + 3) % 24
+        val bandStart = band.first()
+        val bandEnd = (band.last() + 1) % 24
 
         return InsightDraft(
             type = InsightTypes.COMMS_TIMING,
@@ -64,9 +66,8 @@ class CommsEngine(
             statPayload = """{"contact_id":${ref.contactId},"total_messages":$total,""" +
                 """"band_start_hour":$bandStart,"band_share":${bandShare.r2()},""" +
                 """"days_active":${days.size}}""",
-            text = "Most of your back-and-forth with ${ref.label} happens between " +
-                "${clock(bandStart)} and ${clock(bandEnd)} — " +
-                "${(bandShare * 100).roundToInt()}% of it, across ${days.size} active days.",
+            text = "${ref.label} mostly writes between ${clock(bandStart)} and ${clock(bandEnd)}\n" +
+                "${(bandShare * 100).roundToInt()}% of their messages arrive then, over ${days.size} days you heard from them.",
             entityIds = ",${ref.contactId},",
         )
     }
@@ -95,13 +96,14 @@ class CommsEngine(
             statPayload = """{"contact_id":${ref.contactId},"before_per_week":${before.r2()},""" +
                 """"after_per_week":${after.r2()},"weeks":${weekly.size},""" +
                 """"effect_size":${change.effectSize.r2()}}""",
-            text = "You're in touch with ${ref.label} $direction than you used to be — " +
-                "around $afterR times a week lately, versus about $beforeR before.",
+            text = "You hear from ${ref.label} $direction than you used to\n" +
+                "About $afterR messages a week lately, against $beforeR before.",
             entityIds = ",${ref.contactId},",
         )
     }
 
-    private fun peakBand(hist: IntArray, total: Int): Pair<Int, Double> {
+    /** Busiest four hours, minus empty ones at either end. */
+    private fun peakBand(hist: IntArray, total: Int): Pair<List<Int>, Double> {
         var bestStart = 0
         var bestCount = -1
         for (start in 0..23) {
@@ -112,7 +114,9 @@ class CommsEngine(
                 bestStart = start
             }
         }
-        return bestStart to bestCount.toDouble() / total
+        val band = (0..3).map { (bestStart + it) % 24 }
+            .dropWhile { hist[it] == 0 }.dropLastWhile { hist[it] == 0 }
+        return band to bestCount.toDouble() / total
     }
 
     /**
@@ -144,6 +148,7 @@ class CommsEngine(
     private fun clock(hour: Int): String = "%02d:00".format(hour)
 
     private companion object {
+        const val MAX_PER_TYPE = 3
         const val DAY_MS = 24 * 60 * 60 * 1000L
     }
 }

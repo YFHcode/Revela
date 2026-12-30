@@ -6,23 +6,28 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlin.math.roundToInt
 
-fun formatDuration(totalSeconds: Int): String {
-    val h = totalSeconds / 3600
-    val m = (totalSeconds % 3600) / 60
+fun formatDuration(seconds: Double): String {
+    val minutes = (seconds / 60).roundToInt()
     return when {
-        h > 0 -> "${h}h ${m.toString().padStart(2, '0')}m"
-        m > 0 -> "${m}m"
-        else -> "${totalSeconds}s"
+        minutes >= 60 && minutes % 60 == 0 -> "${minutes / 60}h"
+        minutes >= 60 -> "${minutes / 60}h ${minutes % 60}m"
+        minutes > 0 || seconds < 1 -> "${minutes}m"
+        else -> "<1m"
     }
 }
 
 private val TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm")
 
-fun formatClockTime(ts: Long?): String =
-    ts?.let { TIME_FORMAT.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())) } ?: "—"
+// The interface is English, so dates are too, whatever the phone's language.
+private val DAY_FORMAT = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)
 
-/** Single-letter weekday for a yyyy-MM-dd key, e.g. "M". */
-fun weekdayLetter(dateKey: String): String =
-    LocalDate.parse(dateKey).dayOfWeek
-        .getDisplayName(TextStyle.NARROW, Locale.getDefault())
+fun formatClockTime(ts: Long?): String =
+    ts?.let { TIME_FORMAT.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())) } ?: "–"
+
+fun formatDay(dayKey: String): String = DAY_FORMAT.format(LocalDate.parse(dayKey))
+
+fun formatHour(hour: Int): String = "%02d:00".format(Locale.US, hour % 24)
+
+fun weekdayShort(date: LocalDate): String = date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)

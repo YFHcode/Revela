@@ -22,7 +22,10 @@ import java.time.temporal.ChronoUnit
  *  - APP session: APP_FOREGROUND opens; the next APP_BACKGROUND (same pkg),
  *    APP_FOREGROUND (other pkg), SCREEN_OFF, or DEVICE_SHUTDOWN closes.
  *    Sessions are clamped to [maxSessionMs] (data-gap tolerance) and sessions
- *    under 1s are dropped.
+ *    under 1s are dropped. Moving between screens of one app also logs a
+ *    background/foreground pair; gaps under 1s continue the same session.
+ *  - [ignoredPackages] (home screen, system UI) end the previous session but
+ *    never open one: they are what you pass through, not what you use.
  *  - PICKUP: UNLOCK → next SCREEN_OFF/DEVICE_SHUTDOWN. Pickups shorter than
  *    [reflexThresholdMs] are "reflex checks" (Q7); app sessions started inside
  *    one are tagged REFLEX.
@@ -31,6 +34,7 @@ import java.time.temporal.ChronoUnit
  */
 class RollupProcessor(
     private val zone: ZoneId,
+    private val ignoredPackages: Set<String> = emptySet(),
     private val reflexThresholdMs: Long = 15_000L,
     private val maxSessionMs: Long = 6 * 60 * 60 * 1000L,
 ) {
@@ -74,14 +78,25 @@ class RollupProcessor(
         val sessions = mutableListOf<AppSession>()
         var currentPkg: String? = null
         var currentStart = 0L
+        var reflexIndex = 0 // sessions close in start order, so one forward pass is enough
 
         fun close(endTs: Long) {
             val pkg = currentPkg ?: return
             currentPkg = null
             val end = minOf(endTs, currentStart + maxSessionMs)
+            val previous = sessions.lastOrNull()
+            if (previous != null && previous.appPkg == pkg && currentStart - previous.endTs < SCREEN_CHANGE_MS &&
+                end - previous.startTs <= maxSessionMs
+            ) {
+                sessions[sessions.lastIndex] = previous.copy(endTs = maxOf(end, previous.endTs))
+                return
+            }
             if (end - currentStart < 1000) return
+            while (reflexIndex < reflexWindows.size && reflexWindows[reflexIndex].endTs <= currentStart) {
+                reflexIndex++
+            }
             val pickupType =
-                if (reflexWindows.any { currentStart >= it.startTs && currentStart < it.endTs }) {
+                if (reflexWindows.getOrNull(reflexIndex)?.let { currentStart >= it.startTs } == true) {
                     PickupType.REFLEX
                 } else {
                     PickupType.NORMAL
@@ -99,7 +114,7 @@ class RollupProcessor(
             when (event.type) {
                 EventType.APP_FOREGROUND -> {
                     close(event.ts)
-                    currentPkg = event.appPkg
+                    currentPkg = event.appPkg?.takeIf { it !in ignoredPackages }
                     currentStart = event.ts
                 }
                 EventType.APP_BACKGROUND ->
@@ -194,5 +209,9 @@ class RollupProcessor(
                 zoneId = zone.id,
             )
         }.sortedBy { it.dayKey }
+    }
+
+    private companion object {
+        const val SCREEN_CHANGE_MS = 1000L
     }
 }

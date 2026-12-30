@@ -53,8 +53,8 @@ class PlaceEngine(
             windowEnd = now,
             statPayload = """{"place_id":${ref.placeId},"visits":${present.size},""" +
                 """"weekend_share":${share.r2()}}""",
-            text = "${ref.label} is mostly a weekend place for you — " +
-                "${weekendCount} of your ${present.size} visits fell on weekends.",
+            text = "${ref.label} is a weekend place\n" +
+                "$weekendCount of your ${present.size} visits were on a weekend.",
             entityIds = ",${ref.placeId},",
         )
     }

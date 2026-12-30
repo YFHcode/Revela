@@ -90,7 +90,7 @@ class QueryEngine(
         const val MAX_TOOL_ROUNDS = 4
         const val MAX_ROWS = 50
         const val OFFLINE_MESSAGE =
-            "The assistant needs an OpenAI API key (Settings → AI narration & chat)."
+            "The assistant needs an OpenAI API key (Settings → AI chat)."
         const val ERROR_MESSAGE =
             "I couldn't reach the model just now — your data hasn't gone anywhere; try again later."
 
@@ -116,7 +116,8 @@ class QueryEngine(
             Use the run_readonly_sql tool (SELECT only) to fetch what you need,
             then answer in plain language. Style: neutral and curious, never
             judgmental — no "wasted", no "should", no advice unless asked.
-            State numbers plainly (convert seconds to hours/minutes). If the
+            Refer to apps by their everyday name, never by package
+            (com.facebook.orca is Messenger). State numbers plainly (convert seconds to hours/minutes). If the
             data can't answer the question, say so.
         """.trimIndent()
 

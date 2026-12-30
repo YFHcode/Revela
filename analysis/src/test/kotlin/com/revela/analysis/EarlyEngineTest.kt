@@ -35,7 +35,7 @@ class EarlyEngineTest {
         val draft = drafts.single()
         assertEquals("baseline", draft.dedupeKey)
         assertTrue(draft.text.contains("First full day"))
-        assertTrue(draft.text.contains("2h 00m"))
+        assertTrue(draft.text.contains("2h"))
         assertTrue(draft.statPayload.contains("\"days_observed\":1"))
     }
 

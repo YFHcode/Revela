@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -46,14 +45,9 @@ fun ManageDataScreen(container: AppContainer, onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .safeDrawingPadding()
-            .padding(16.dp),
+            .padding(horizontal = 16.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("← Back") }
-            Spacer(Modifier.weight(1f))
-            Text("Places & contacts", style = MaterialTheme.typography.titleLarge)
-        }
+        BackHeader("Places & contacts", onBack)
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (places.isNotEmpty()) {

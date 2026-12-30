@@ -5,14 +5,15 @@ import com.revela.core.db.InsightEntity
 import com.revela.core.db.RevelaDatabase
 
 /**
- * Persists insight drafts with UPSERT semantics: an insight the user has
- * dismissed stays dismissed; an existing one gets its numbers refreshed but
- * keeps its discovery date and pin state; new ones are inserted.
+ * Makes the feed match the latest analysis: an insight the user has dismissed
+ * stays dismissed; an existing one gets its numbers refreshed but keeps its pin;
+ * new ones are inserted; ones the data no longer supports are removed.
  */
 class InsightWriter(private val db: RevelaDatabase) {
 
-    suspend fun upsertAll(drafts: List<InsightDraft>, now: Long) {
+    suspend fun replaceFeed(drafts: List<InsightDraft>, now: Long) {
         val dao = db.insightDao()
+        dao.deleteStale(drafts.map { it.dedupeKey })
         for (draft in drafts) {
             val existing = dao.byDedupeKey(draft.dedupeKey)
             when {

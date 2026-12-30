@@ -16,39 +16,8 @@ import kotlin.math.sin
  */
 class DetectorsTest {
 
-    // --- Periodicity -------------------------------------------------------
-
     private fun weeklyCycle(days: Int): DoubleArray =
         DoubleArray(days) { t -> 100.0 + 40.0 * sin(2 * PI * t / 7.0) + (t % 3) }
-
-    @Test
-    fun `planted 7-day cycle is detected`() {
-        val result = Periodicity.detect(weeklyCycle(60))
-        assertNotNull(result)
-        assertEquals(7, result!!.periodDays)
-        assertTrue("strength should be strong, was ${result.strength}", result.strength > 0.5)
-        assertTrue(result.cycles >= 8)
-    }
-
-    @Test
-    fun `shuffled control has no period`() {
-        assertNull(Periodicity.detect(SHUFFLED_CYCLE_60))
-    }
-
-    @Test
-    fun `constant series has no period`() {
-        assertNull(Periodicity.detect(DoubleArray(60) { 100.0 }))
-    }
-
-    @Test
-    fun `too-short series is not judged`() {
-        assertNull(Periodicity.detect(weeklyCycle(14)))
-    }
-
-    @Test
-    fun `steady noise has no period`() {
-        assertNull(Periodicity.detect(STEADY_NOISE_60))
-    }
 
     // --- Change point ------------------------------------------------------
 
@@ -93,39 +62,9 @@ class DetectorsTest {
     fun `thin history is not judged`() {
         assertNull(Deviation.detect(doubleArrayOf(100.0, 110.0, 90.0), 300.0))
     }
-
-    // --- Chronotype --------------------------------------------------------
-
-    @Test
-    fun `weekend shift of an hour is reported`() {
-        val weekday = DoubleArray(10) { 420.0 + (it % 3) * 5 } // ~07:00
-        val weekend = DoubleArray(4) { 480.0 + (it % 2) * 5 }  // ~08:00
-        val result = Chronotype.detect(weekday, weekend)
-        assertNotNull(result)
-        assertTrue("shift was ${result!!.shiftMin}", result.shiftMin in 50.0..70.0)
-    }
-
-    @Test
-    fun `small shift stays quiet`() {
-        val weekday = DoubleArray(10) { 420.0 }
-        val weekend = DoubleArray(4) { 430.0 }
-        assertNull(Chronotype.detect(weekday, weekend))
-    }
 }
 
-// Verified-silent permutation of weeklyCycle(60).
-internal val SHUFFLED_CYCLE_60 = doubleArrayOf(
-    101.0, 82.64, 82.64, 62.0, 140.0, 102.0, 83.64, 140.0,
-    61.0, 101.0, 140.0, 61.0, 83.64, 117.36, 68.73, 69.73,
-    63.0, 118.36, 131.27, 119.36, 119.36, 141.0, 132.27, 83.64,
-    84.64, 118.36, 70.73, 139.0, 100.0, 63.0, 68.73, 118.36,
-    117.36, 139.0, 139.0, 133.27, 69.73, 132.27, 131.27, 141.0,
-    131.27, 70.73, 61.0, 101.0, 102.0, 132.27, 100.0, 133.27,
-    141.0, 68.73, 119.36, 117.36, 63.0, 84.64, 69.73, 102.0,
-    84.64, 133.27, 62.0, 100.0,
-)
-
-// Verified: no period, no change point.
+// Verified: no change point.
 internal val STEADY_NOISE_60 = doubleArrayOf(
     114.62, 104.81, 112.75, 111.01, 111.95, 106.66, 107.7, 119.7,
     117.58, 118.82, 105.5, 102.58, 102.93, 100.46, 110.93, 119.29,

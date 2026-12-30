@@ -44,13 +44,13 @@ class EarlyEngine {
 
         val screenText = InsightFormat.value(screenMed, SeriesUnit.SECONDS)
         val text = if (days == 1) {
-            "First full day observed: $screenText of screen time across " +
-                "${pickupsMed.roundToInt()} pickups — ${reflexMed.roundToInt()} of them " +
-                "under 15 seconds. From here, every day sharpens the picture."
-        } else {
-            "$days days in: a typical day is about $screenText of screen time and " +
+            "First full day observed\n$screenText of screen time across " +
                 "${pickupsMed.roundToInt()} pickups, ${reflexMed.roundToInt()} of them " +
-                "quick checks. These numbers firm up as the baseline grows."
+                "under 15 seconds."
+        } else {
+            "Your typical day so far\n$screenText of screen time and " +
+                "${pickupsMed.roundToInt()} pickups, ${reflexMed.roundToInt()} of them " +
+                "quick checks. Based on $days days."
         }
         return InsightDraft(
             type = InsightTypes.BASELINE_SNAPSHOT,
@@ -94,7 +94,7 @@ class EarlyEngine {
                 apps.joinToString(",") { (key, _, avg) ->
                     """{"subject":"$key","avg_seconds_per_day":${avg.r2()}}"""
                 } + "]}",
-            text = "Where the time goes so far: $listing — averaged over $days days.",
+            text = "Where the time goes so far\n$listing. Average of $days days.",
         )
     }
 
@@ -113,9 +113,8 @@ class EarlyEngine {
             windowEnd = now,
             statPayload = """{"days_observed":${minutes.size},""" +
                 """"first_unlock_median_min":${median.r2()}}""",
-            text = "Your day tends to start around ${InsightFormat.clock(median)}, " +
-                "going by the first pickup — a reading from ${minutes.size} mornings " +
-                "that will split into weekday and weekend patterns with more data.",
+            text = "Your day starts around ${InsightFormat.clock(median)}\n" +
+                "Going by your first pickup on ${minutes.size} mornings.",
         )
     }
 
