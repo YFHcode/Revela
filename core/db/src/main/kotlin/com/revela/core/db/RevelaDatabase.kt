@@ -32,6 +32,7 @@ import androidx.room.RoomDatabase
         AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5),
         AutoMigration(from = 5, to = 6),
+        AutoMigration(from = 6, to = 7),
     ],
 )
 abstract class RevelaDatabase : RoomDatabase() {
@@ -48,6 +49,6 @@ abstract class RevelaDatabase : RoomDatabase() {
     abstract fun placeDailyDao(): PlaceDailyDao
 
     companion object {
-        const val VERSION = 6
+        const val VERSION = 7
     }
 }

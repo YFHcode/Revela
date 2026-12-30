@@ -26,6 +26,10 @@ private val DAY_FORMAT = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLI
 fun formatClockTime(ts: Long?): String =
     ts?.let { TIME_FORMAT.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())) } ?: "–"
 
+private val DAY_TIME_FORMAT = DateTimeFormatter.ofPattern("EEEE d MMMM, HH:mm", Locale.ENGLISH)
+
+fun formatDayTime(ts: Long): String = DAY_TIME_FORMAT.format(Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()))
+
 fun formatDay(dayKey: String): String = DAY_FORMAT.format(LocalDate.parse(dayKey))
 
 fun formatHour(hour: Int): String = "%02d:00".format(Locale.US, hour % 24)

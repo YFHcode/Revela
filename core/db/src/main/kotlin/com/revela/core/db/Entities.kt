@@ -209,7 +209,11 @@ data class InsightEntity(
     @ColumnInfo(name = "llm_text") val llmText: String? = null,
     val dismissed: Boolean = false,
     val pinned: Boolean = false,
+    /** What the owner said about it. "Wrong" also sets [dismissed]. */
+    val verdict: Verdict? = null,
 )
+
+enum class Verdict { TRUE, WRONG }
 
 /**
  * Audit log of every payload sent to the LLM API (D4/§3.3): the user can see

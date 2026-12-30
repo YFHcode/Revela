@@ -47,6 +47,20 @@ object InsightTypes {
     const val COMMS_TIMING = "comms_timing"
     const val RELATIONSHIP_DRIFT = "relationship_drift"
     const val PLACE_RHYTHM = "place_rhythm"
+
+    // The map (MapEngine).
+    const val LOOP = "loop"
+    const val LOOP_GONE = "loop_gone"
+    const val DOOR = "door"
+    const val CHAIN = "chain"
+    const val SESSION_TYPES = "session_types"
+    const val WEAK_HOURS = "weak_hours"
+    const val WAY_OUT = "way_out"
+    const val COMING_BACK = "coming_back"
+    const val NIGHT_EFFECT = "night_effect"
+    const val FOCUS = "focus"
+
+    val MAP = setOf(LOOP, LOOP_GONE, DOOR, CHAIN, SESSION_TYPES, WEAK_HOURS, WAY_OUT, COMING_BACK, NIGHT_EFFECT, FOCUS)
 }
 
 /** A small bar chart that shows an insight's evidence. */
@@ -55,7 +69,7 @@ data class Chart(
     val values: List<Double>,
     /** Bars the headline is about. */
     val highlight: Set<Int>,
-    /** "seconds" or "count". */
+    /** "seconds", "count" or "percent". */
     val unit: String = "seconds",
 ) {
     fun toJson(): String =
@@ -66,6 +80,17 @@ data class Chart(
 
 internal fun String.json(): String =
     "\"" + replace("\\", "\\\\").replace("\"", "\\\"").replace(Regex("\\p{Cntrl}"), " ") + "\""
+
+/** Maps, lists, numbers, strings, booleans and null as JSON. */
+internal fun toJson(value: Any?): String = when (value) {
+    null -> "null"
+    is Map<*, *> -> value.entries.joinToString(",", "{", "}") { "${it.key.toString().json()}:${toJson(it.value)}" }
+    is List<*> -> value.joinToString(",", "[", "]") { toJson(it) }
+    is Chart -> value.toJson()
+    is Double -> value.r2().toString()
+    is Number, is Boolean -> value.toString()
+    else -> value.toString().json()
+}
 
 /** Shared human formatting for insight text. */
 internal object InsightFormat {

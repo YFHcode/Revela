@@ -9,6 +9,7 @@ import com.revela.analysis.EarlyEngine
 import com.revela.analysis.HabitEngine
 import com.revela.analysis.HourRow
 import com.revela.analysis.InsightDraft
+import com.revela.analysis.MapEngine
 import com.revela.analysis.Nights
 import com.revela.analysis.PlaceDay
 import com.revela.analysis.PlaceEngine
@@ -17,6 +18,7 @@ import com.revela.analysis.SeriesBuilder
 import com.revela.analysis.SessionRow
 import com.revela.core.db.EntityKind
 import com.revela.core.db.RevelaDatabase
+import com.revela.core.db.Verdict
 import com.revela.core.db.WatermarkEntity
 import com.revela.core.model.AppPackages
 import com.revela.core.model.DayKeys
@@ -68,15 +70,26 @@ class AnalysisRunner(
             val sessions = db.sessionDao().since(today.minusDays(NIGHTS_DAYS).toString())
                 .filterNot { AppPackages.isAlarmClock(it.appPkg) }
                 .map { SessionRow(it.appPkg, it.startTs, it.endTs) }
+            val nights = Nights.find(sessions, zoneId)
             HabitEngine(appLabel).generate(
                 HabitEngine.Input(
                     days = days,
                     appDays = appDays,
                     hours = db.usageHourlyDao().since(today.minusDays(28).toString()).first()
                         .map { HourRow(it.date, it.hour, it.appPkg, it.totalSeconds) },
-                    nights = Nights.find(sessions, zoneId),
+                    nights = nights,
                     todayKey = todayKey,
                     now = now,
+                ),
+            ) + MapEngine(appLabel).generate(
+                MapEngine.Input(
+                    sessions = sessions,
+                    nights = nights,
+                    todayKey = todayKey,
+                    now = now,
+                    zone = zoneId,
+                    confirmed = db.insightDao().keysWith(Verdict.TRUE).toSet(),
+                    rejected = db.insightDao().keysWith(Verdict.WRONG).toSet(),
                 ),
             )
         }
@@ -128,7 +141,7 @@ class AnalysisRunner(
 
     private companion object {
         /** Bump when insight rules change, so the feed is rebuilt on the next open. */
-        const val RULES_VERSION = 2L
+        const val RULES_VERSION = 3L
         const val VERSION_KEY = "analysis.rules_version"
         const val LAST_RUN_KEY = "analysis.last_run"
         const val STALE_AFTER_MS = 60 * 60 * 1000L

@@ -186,8 +186,18 @@ interface InsightDao {
     @Query("SELECT * FROM insights WHERE dismissed = 0 ORDER BY pinned DESC, confidence DESC")
     fun feed(): Flow<List<InsightEntity>>
 
+    @Query("SELECT * FROM insights WHERE verdict = 'WRONG' ORDER BY id")
+    fun markedWrong(): Flow<List<InsightEntity>>
+
+    @Query("SELECT dedupe_key FROM insights WHERE verdict = :verdict")
+    suspend fun keysWith(verdict: Verdict): List<String>
+
     @Query("UPDATE insights SET dismissed = 1 WHERE id = :id")
     suspend fun dismiss(id: Long)
+
+    /** Null takes an earlier verdict back; the finding then shows again. */
+    @Query("UPDATE insights SET verdict = :verdict, dismissed = COALESCE(:verdict = 'WRONG', 0) WHERE id = :id")
+    suspend fun judge(id: Long, verdict: Verdict?)
 
     @Query("UPDATE insights SET pinned = :pinned WHERE id = :id")
     suspend fun setPinned(id: Long, pinned: Boolean)

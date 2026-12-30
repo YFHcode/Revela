@@ -10,15 +10,21 @@ milestone breakdown.
 
 ## What it does
 
-Four tabs:
+Five tabs:
 
+- **Map** — how the phone pulls you in: the three to five strongest loops, from
+  the app you open to the app that holds you to what it adds up to, each with
+  its steps, hours, latest examples and how sure Revela is. Below it, the hours
+  you are most easily pulled in, kinds of sessions, what leads to what, how soon
+  you come back, and how evenings and nights go together. Mark anything "True
+  for me" or "Wrong"; the map follows
 - **Today** — screen time so far compared with a usual day at the same hour,
   pickups, most used apps, and the past seven days
 - **Insights** — a short feed of findings you can check against your own life:
   this week against the last four, apps you picked up or dropped, when the
   phone goes down at night, heaviest weekday, weekend apps, busiest hours.
   Each card names real apps and times, and most show the evidence as a chart
-- **Typical day** — what a weekday and a weekend day look like, part by part
+- **Rhythm** — what a weekday and a weekend day look like, part by part
 - **Ask** — optional chat over the summary tables, with your own OpenAI key
 
 ## How it works
@@ -32,7 +38,10 @@ Four tabs:
 - `:analysis` (pure JVM, no Android) turns those tables into insights. Every
   finding needs a difference that is large enough to matter and unlikely to be
   chance. `HabitEngineTest` runs the engine on 200 simulated people without
-  patterns to make sure it does not invent any
+  patterns to make sure it does not invent any. `MapEngine` builds the map from
+  episodes (app use with breaks under 30 seconds); every link must beat what the
+  same hours of the same kind of day would give by chance, and `MapEngineTest`
+  holds it to that on 60 more people who open apps at random
 - `:insights` stores the feed and holds the OpenAI client. A card disappears
   when the data no longer supports it; dismissed cards stay dismissed
 

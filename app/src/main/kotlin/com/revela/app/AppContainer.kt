@@ -3,6 +3,7 @@ package com.revela.app
 import android.content.Context
 import android.content.Intent
 import com.revela.analysis.HourRow
+import com.revela.analysis.InsightTypes
 import com.revela.capture.AndroidUsageEventSource
 import com.revela.capture.CalendarCollector
 import com.revela.capture.CaptureGraph
@@ -19,6 +20,7 @@ import com.revela.core.db.HistoryImport
 import com.revela.core.db.InsightEntity
 import com.revela.core.db.RevelaDatabase
 import com.revela.core.db.RoomEventLog
+import com.revela.core.db.Verdict
 import com.revela.core.model.DayKeys
 import com.revela.insights.AnalysisRunner
 import com.revela.insights.InsightsGraph
@@ -135,6 +137,23 @@ class AppContainer(
     }
 
     val insights: StateFlow<List<InsightEntity>?> by lazy { database.insightDao().feed().shared() }
+
+    /** Marked wrong by the owner; shown only to allow undoing it. */
+    val markedWrong: StateFlow<List<InsightEntity>?> by lazy { database.insightDao().markedWrong().shared() }
+
+    val map: StateFlow<MapState?> by lazy {
+        combine(database.insightDao().feed(), database.insightDao().markedWrong()) { feed, wrong ->
+            MapState.build(feed, wrong, appInfo::label)
+        }.shared()
+    }
+
+    /** Records the owner's verdict, then lets the map take it into account. */
+    fun judge(finding: InsightEntity, verdict: Verdict?) {
+        scope.launch {
+            database.insightDao().judge(finding.id, verdict)
+            if (finding.type in InsightTypes.MAP) insightsGraph.analysisRunner.runOnce()
+        }
+    }
 
     private fun <T> Flow<T>.shared(): StateFlow<T?> =
         conflate().stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)

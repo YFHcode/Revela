@@ -22,7 +22,10 @@ import androidx.compose.ui.test.performScrollTo
 import com.revela.app.ui.RevelaRoot
 import androidx.room.Room
 import com.revela.analysis.HourRow
+import com.revela.analysis.InsightTypes
 import com.revela.app.ui.InsightsScreen
+import com.revela.app.ui.LoopScreen
+import com.revela.app.ui.MapScreen
 import com.revela.app.ui.RhythmScreen
 import com.revela.app.ui.Screen
 import com.revela.app.ui.TabBar
@@ -30,6 +33,7 @@ import com.revela.app.ui.TodayScreen
 import com.revela.app.ui.theme.RevelaTheme
 import com.revela.app.ui.topInsight
 import com.revela.core.db.RevelaDatabase
+import com.revela.core.db.Verdict
 import com.revela.core.model.AppPackages
 import com.revela.core.model.DayKeys
 import com.revela.insights.AnalysisRunner
@@ -101,33 +105,56 @@ class ScreensTest {
 
         assertTrue("events doubled in the log must not double the day", today.screenSeconds in 1..(10 * 3600))
         assertTrue(insights.any { it.text.startsWith("You've stopped using Instagram") })
-        assertTrue("a readable number of cards, was ${insights.size}", insights.size in 5..18)
+        val cards = insights.count { it.type !in InsightTypes.MAP }
+        assertTrue("a readable number of cards, was $cards", cards in 5..18)
+        val map = MapState.build(insights, emptyList(), label)
+        val slide = map.loops.single { it.entry == "com.whatsapp" && it.app == "com.google.android.youtube" }
+        assertTrue("${slide.nightLater}", slide.nightLater!! > 15)
+        assertTrue(map.loops.any { it.isCheck && it.app == "com.whatsapp" })
         for (junk in listOf("com.", "Home", "launcher", "null", "NaN")) {
             assertEquals(emptyList<String>(), insights.map { it.text }.filter { junk in it })
         }
 
         var dark by mutableStateOf(false)
-        var screen by mutableStateOf(Screen.Today)
+        var screen by mutableStateOf(Screen.Map)
         compose.setContent {
             RevelaTheme(darkTheme = dark) {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     Shell(screen) {
                         when (screen) {
                             Screen.Today -> TodayScreen(today, topInsight(insights), false, false, { null }, {}, {})
-                            Screen.Insights -> InsightsScreen(insights, {}, {})
+                            Screen.Map -> MapScreen(map, false, { null }, {}, {}, { _, _ -> })
+                            Screen.Loop -> LoopScreen(slide, map, { null }, {}, { _, _ -> })
+                            Screen.Insights -> InsightsScreen(insights, {}, {}, { _, _ -> })
                             else -> RhythmScreen(rhythm) { null }
                         }
                     }
                 }
             }
         }
-        for (mode in listOf(false, true)) for (s in listOf(Screen.Today, Screen.Insights, Screen.Rhythm)) {
+        for (mode in listOf(false, true)) for (s in listOf(Screen.Map, Screen.Loop, Screen.Today, Screen.Insights, Screen.Rhythm)) {
             dark = mode
             screen = s
             compose.waitForIdle()
             draw("${s.name.lowercase()}-${if (mode) "dark" else "light"}")
         }
         compose.onAllNodesWithText("com.", substring = true).assertCountEquals(0)
+
+        // The owner's verdict takes a loop off the map for good, and taking it back returns it.
+        val dao = db.insightDao()
+        fun mapAfter(verdict: Verdict?) = runBlocking {
+            dao.judge(slide.id, verdict)
+            analysis.runOnce(nowTs)
+            MapState.build(dao.feed().first(), dao.markedWrong().first(), label)
+        }
+        val without = mapAfter(Verdict.WRONG)
+        assertTrue(without.loops.none { it.id == slide.id })
+        assertEquals(listOf(slide.id), without.wrong.map { it.id })
+        assertEquals("its page stays open", slide.app, without.loop(slide.id)?.app)
+        val confirmed = mapAfter(Verdict.TRUE)
+        assertEquals(slide.id, confirmed.loops.first().id)
+        assertEquals(Verdict.TRUE, confirmed.loops.first().finding.verdict)
+        assertTrue(mapAfter(null).run { wrong.isEmpty() && loops.any { it.id == slide.id } })
         db.close()
     }
 
@@ -158,13 +185,13 @@ class ScreensTest {
         compose.onNodeWithText("Cancel").performClick()
         back()
         compose.onNodeWithContentDescription("Settings").assertExists()
-        compose.onNodeWithText("Typical day").performClick()
+        compose.onNodeWithText("Rhythm").performClick()
         compose.onNodeWithText("Your typical day").assertExists()
         back()
         compose.onNodeWithContentDescription("Settings").assertExists()
         assertFalse(compose.activity.isFinishing)
         back()
-        assertTrue("back on Today leaves the app", compose.activity.isFinishing)
+        assertTrue("back on the map leaves the app", compose.activity.isFinishing)
     }
 
     @Composable

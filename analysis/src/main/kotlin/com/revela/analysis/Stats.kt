@@ -3,7 +3,31 @@ package com.revela.analysis
 import kotlin.math.abs
 import kotlin.math.sqrt
 
+/** How often something happened against how often chance would have it. */
+data class Excess(val observed: Double, val expected: Double, val z: Double) {
+    val lift: Double get() = if (expected <= 0) 0.0 else observed / expected
+}
+
 object Stats {
+
+    /**
+     * Do [cases] hit more often than [others] do in comparable moments? Comparing
+     * within strata keeps "both happen in the evening" from looking like a link.
+     */
+    fun <T> excess(cases: List<T>, others: List<T>, stratum: (T) -> Int, hit: (T) -> Boolean): Excess {
+        val baseline = others.groupBy(stratum)
+        var observed = 0.0
+        var expected = 0.0
+        var variance = 0.0
+        for ((key, group) in cases.groupBy(stratum)) {
+            val base = baseline[key]?.takeIf { it.size >= 5 } ?: continue
+            val rate = (base.count(hit) + 0.5) / (base.size + 1.0)
+            observed += group.count(hit)
+            expected += group.size * rate
+            variance += group.size * rate * (1 - rate) * (1 + group.size.toDouble() / base.size)
+        }
+        return Excess(observed, expected, if (variance < 1e-9) 0.0 else (observed - expected) / sqrt(variance))
+    }
 
     /**
      * Mann-Whitney z-score for "[a] tends to be larger than [b]". Rank-based, so

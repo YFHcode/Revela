@@ -15,6 +15,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -26,6 +27,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.revela.analysis.InsightTypes
 import com.revela.app.AppContainer
 import com.revela.app.R
 import kotlinx.coroutines.launch
@@ -33,11 +35,13 @@ import kotlinx.coroutines.launch
 /** [back] is where the system back button leads; null leaves the app. */
 enum class Screen(val back: Screen?, val tab: String? = null, val icon: Int = 0) {
     Onboarding(null),
-    Today(null, "Today", R.drawable.ic_today),
-    Insights(Today, "Insights", R.drawable.ic_insights),
-    Rhythm(Today, "Typical day", R.drawable.ic_rhythm),
-    Ask(Today, "Ask", R.drawable.ic_ask),
-    Settings(Today),
+    Map(null, "Map", R.drawable.ic_map),
+    Loop(Map),
+    Today(Map, "Today", R.drawable.ic_today),
+    Insights(Map, "Insights", R.drawable.ic_insights),
+    Rhythm(Map, "Rhythm", R.drawable.ic_rhythm),
+    Ask(Map, "Ask", R.drawable.ic_ask),
+    Settings(Map),
     Sources(Settings),
     ManageData(Settings),
     Audit(Settings),
@@ -47,8 +51,9 @@ enum class Screen(val back: Screen?, val tab: String? = null, val icon: Int = 0)
 @Composable
 fun RevelaRoot(container: AppContainer) {
     var screen by rememberSaveable {
-        mutableStateOf(if (container.settings.onboardingComplete) Screen.Today else Screen.Onboarding)
+        mutableStateOf(if (container.settings.onboardingComplete) Screen.Map else Screen.Onboarding)
     }
+    var loopId by rememberSaveable { mutableLongStateOf(0L) }
     val saved = rememberSaveableStateHolder() // keeps each tab's scroll position
     val scope = rememberCoroutineScope()
     val chat = remember { ChatSession(container.queryEngine, scope) }
@@ -57,7 +62,7 @@ fun RevelaRoot(container: AppContainer) {
         if (screen != Screen.Onboarding) container.refresh()
     }
     BackHandler(enabled = screen.back != null) { screen = screen.back!! }
-    val goBack = { screen = screen.back ?: Screen.Today }
+    val goBack = { screen = screen.back ?: Screen.Map }
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -67,8 +72,24 @@ fun RevelaRoot(container: AppContainer) {
             saved.SaveableStateProvider(screen) {
                 when (screen) {
                     Screen.Onboarding -> OnboardingScreen(container) {
-                        screen = Screen.Today
+                        screen = Screen.Map
                         container.refresh()
+                    }
+                    Screen.Map -> {
+                        val map by container.map.collectAsStateWithLifecycle()
+                        val refreshing by container.refreshing.collectAsStateWithLifecycle()
+                        MapScreen(
+                            state = map,
+                            refreshing = refreshing,
+                            icon = container.appInfo::icon,
+                            onOpenLoop = { loopId = it.id; screen = Screen.Loop },
+                            onOpenSettings = { screen = Screen.Settings },
+                            onVerdict = container::judge,
+                        )
+                    }
+                    Screen.Loop -> {
+                        val map by container.map.collectAsStateWithLifecycle()
+                        LoopScreen(map?.loop(loopId), map, container.appInfo::icon, goBack, container::judge)
                     }
                     Screen.Today -> {
                         val today by container.today.collectAsStateWithLifecycle()
@@ -86,11 +107,14 @@ fun RevelaRoot(container: AppContainer) {
                     }
                     Screen.Insights -> {
                         val insights by container.insights.collectAsStateWithLifecycle()
+                        val wrong by container.markedWrong.collectAsStateWithLifecycle()
                         val dao = container.database.insightDao()
                         InsightsScreen(
                             insights = insights,
                             onDismiss = { scope.launch { dao.dismiss(it.id) } },
                             onTogglePin = { scope.launch { dao.setPinned(it.id, !it.pinned) } },
+                            onVerdict = container::judge,
+                            wrong = wrong.orEmpty().filter { it.type !in InsightTypes.MAP },
                         )
                     }
                     Screen.Rhythm -> {

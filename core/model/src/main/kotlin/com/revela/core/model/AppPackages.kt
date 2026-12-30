@@ -34,6 +34,17 @@ object AppPackages {
         "com.microsoft.teams", "com.Slack", "com.imo.android.imoim",
     )
 
+    /** Apps opened to find something out: browsers, search, maps, assistants. */
+    fun isLookup(pkg: String): Boolean = pkg in LOOKUP
+
+    private val LOOKUP = setOf(
+        "com.android.chrome", "org.mozilla.firefox", "com.brave.browser", "com.opera.browser",
+        "com.opera.mini.native", "com.microsoft.emmx", "com.sec.android.app.sbrowser", "com.mi.globalbrowser",
+        "com.android.browser", "com.duckduckgo.mobile.android", "com.google.android.googlequicksearchbox",
+        "com.google.android.apps.maps", "com.waze", "com.google.android.apps.translate",
+        "com.openai.chatgpt", "com.anthropic.claude", "com.google.android.apps.bard", "org.wikipedia",
+    )
+
     private val KNOWN = mapOf(
         "com.whatsapp" to "WhatsApp",
         "com.netflix.mediaclient" to "Netflix",
