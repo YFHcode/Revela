@@ -14,7 +14,7 @@ import org.junit.Test
 
 class UsageStatsCollectorTest {
 
-    private class FakeSource(private val events: List<RawEvent>) : UsageEventSource {
+    private class FakeSource(var events: List<RawEvent>) : UsageEventSource {
         val requestedRanges = mutableListOf<LongRange>()
 
         override fun eventsBetween(beginTs: Long, endTs: Long): List<RawEvent> {
@@ -35,6 +35,9 @@ class UsageStatsCollectorTest {
             appended += events
             cursors[cursorKey] = cursorValue
         }
+
+        override suspend fun logged(source: CollectorSource, fromTs: Long, toTs: Long): List<RawEvent> =
+            appended.filter { it.source == source && it.ts in fromTs..toTs }
 
         override suspend fun cursor(cursorKey: String): Long? = cursors[cursorKey]
     }
@@ -84,11 +87,26 @@ class UsageStatsCollectorTest {
         assertEquals("event must not be duplicated", listOf(e1), log.appended)
         val secondRange = source.requestedRanges[1]
         assertEquals(
-            "second run must start right after the first cursor",
-            now - UsageStatsCollector.SAFETY_LAG_MS + 1,
+            "second run looks again at the last hour, and no further",
+            now - UsageStatsCollector.SAFETY_LAG_MS + 1 - UsageStatsCollector.LATE_MS,
             secondRange.first,
         )
         assertEquals(laterNow - UsageStatsCollector.SAFETY_LAG_MS, log.cursors[UsageStatsCollector.CURSOR_KEY])
+    }
+
+    @Test
+    fun `events the phone hands out late are added, and only once`() = runTest {
+        val seen = event(now - 60_000)
+        val late = event(now - 5 * 60_000)
+        val source = FakeSource(listOf(seen))
+        val log = FakeEventLog()
+
+        UsageStatsCollector(source, log) { now }.collectOnce()
+        source.events = listOf(late, seen)
+        UsageStatsCollector(source, log) { now + 60_000 }.collectOnce()
+        UsageStatsCollector(source, log) { now + 120_000 }.collectOnce()
+
+        assertEquals(listOf(seen, late), log.appended)
     }
 
     @Test
@@ -105,6 +123,7 @@ class UsageStatsCollectorTest {
             val inner = FakeEventLog()
             override suspend fun cursor(cursorKey: String): Long? =
                 inner.cursor(cursorKey).also { yield() } // let the other run in between read and write
+            override suspend fun logged(source: CollectorSource, fromTs: Long, toTs: Long) = inner.logged(source, fromTs, toTs)
             override suspend fun appendAndAdvance(events: List<RawEvent>, cursorKey: String, cursorValue: Long) =
                 inner.appendAndAdvance(events, cursorKey, cursorValue)
         }

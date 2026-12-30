@@ -29,12 +29,17 @@ class SiteService : AccessibilityService() {
     private val main = Handler(Looper.getMainLooper())
     private val nextLook = Runnable { look() }
     private var lookingAt = 0L
+    private var retries = MAX_RETRIES
 
     override fun onServiceConnected() {
         connected = this
+        lookIn(EVENT_DELAY_MS) // the browser may be open already, and a page at rest reports nothing
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent) = lookIn(EVENT_DELAY_MS)
+    override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        retries = MAX_RETRIES
+        lookIn(EVENT_DELAY_MS)
+    }
 
     /** Pages report changes all the time; one look answers all that came before it. */
     private fun lookIn(delayMs: Long) {
@@ -48,7 +53,11 @@ class SiteService : AccessibilityService() {
     private fun look() {
         lookingAt = 0
         val tracker = tracker()?.takeIf { it.isEnabled() } ?: return
-        val root = rootInActiveWindow ?: return
+        val root = rootInActiveWindow
+        if (root == null) { // too busy to answer
+            if (retries-- > 0) lookIn(RETRY_MS)
+            return
+        }
         val browser = root.packageName?.toString()?.takeIf { it in AppPackages.READABLE_BROWSERS } ?: return
         val reading = read(root, browser)
         val now = System.currentTimeMillis()
@@ -91,6 +100,8 @@ class SiteService : AccessibilityService() {
 
     companion object {
         private const val EVENT_DELAY_MS = 400L
+        private const val RETRY_MS = 3_000L
+        private const val MAX_RETRIES = 3
         private const val LAST_WITH_BADGE = 159
 
         @Volatile

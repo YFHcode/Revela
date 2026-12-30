@@ -13,6 +13,9 @@ interface EventLog {
     /** Atomically append [events] and advance the [cursorKey] watermark to [cursorValue]. */
     suspend fun appendAndAdvance(events: List<RawEvent>, cursorKey: String, cursorValue: Long)
 
+    /** Everything logged from [source] between [fromTs] and [toTs], both included. */
+    suspend fun logged(source: CollectorSource, fromTs: Long, toTs: Long): List<RawEvent>
+
     /** Last persisted watermark for [cursorKey], or null if this collector has never run. */
     suspend fun cursor(cursorKey: String): Long?
 }

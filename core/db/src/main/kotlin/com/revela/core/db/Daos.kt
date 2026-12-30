@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import androidx.room.Upsert
+import com.revela.core.model.CollectorSource
 import com.revela.core.model.EventType
 import kotlinx.coroutines.flow.Flow
 
@@ -23,8 +24,11 @@ interface EventDao {
     @Query("SELECT MAX(ts) FROM events WHERE type = :type")
     suspend fun newestTs(type: EventType): Long?
 
-    @Query("SELECT * FROM events WHERE ts >= :fromTs AND ts < :toTs AND type NOT IN (:excluded) ORDER BY ts")
+    @Query("SELECT * FROM events WHERE ts >= :fromTs AND ts < :toTs AND type NOT IN (:excluded) ORDER BY ts, id")
     suspend fun between(fromTs: Long, toTs: Long, excluded: List<EventType>): List<EventEntity>
+
+    @Query("SELECT * FROM events WHERE ts BETWEEN :fromTs AND :toTs AND source = :source")
+    suspend fun from(source: CollectorSource, fromTs: Long, toTs: Long): List<EventEntity>
 
     @Query("SELECT * FROM events WHERE type = :type ORDER BY ts")
     suspend fun ofType(type: EventType): List<EventEntity>
