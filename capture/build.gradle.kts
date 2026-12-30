@@ -29,6 +29,7 @@ dependencies {
     implementation(libs.work.runtime.ktx)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.play.services.location)
+    implementation(libs.play.services.fitness)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

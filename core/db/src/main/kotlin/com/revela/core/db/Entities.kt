@@ -161,6 +161,25 @@ data class UsageDailyEntity(
 
 fun DailyUsage.toEntity() = UsageDailyEntity(dayKey, appPkg, totalSeconds, openCount, firstUse, lastUse)
 
+/** One stay at a place, from the first to the last fix there. Derived. */
+@Entity(tableName = "place_visits", indices = [Index("start_ts")])
+data class PlaceVisitEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "place_id") val placeId: Long,
+    @ColumnInfo(name = "start_ts") val startTs: Long,
+    @ColumnInfo(name = "end_ts") val endTs: Long,
+)
+
+/** One number about a finished behavioral day that does not come from the phone's own use. */
+@Entity(tableName = "day_signals", primaryKeys = ["date", "kind"])
+data class DaySignalEntity(
+    val date: String,
+    val kind: DaySignal,
+    val value: Double,
+)
+
+enum class DaySignal { STEPS, BUSY_MINUTES }
+
 /** One row per behavioral day. Derived. */
 @Entity(tableName = "day_summary")
 data class DaySummaryEntity(

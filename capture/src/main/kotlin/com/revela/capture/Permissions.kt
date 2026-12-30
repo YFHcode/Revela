@@ -55,6 +55,15 @@ object Permissions {
         context.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
 
+    /** Before Android 10 step counting needs no permission. */
+    fun hasActivityRecognition(context: Context): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+            context.checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
+
+    /** Any source that is read on a schedule rather than as it happens. */
+    fun hasAnySampled(context: Context): Boolean =
+        hasForegroundLocation(context) || hasCalendar(context) || hasActivityRecognition(context)
+
     fun hasCalendar(context: Context): Boolean =
         context.checkSelfPermission(Manifest.permission.READ_CALENDAR) ==
             PackageManager.PERMISSION_GRANTED

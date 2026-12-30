@@ -3,6 +3,7 @@ package com.revela.pipeline
 import com.revela.analysis.GeoFix
 import com.revela.core.db.CommsDailyEntity
 import com.revela.core.db.PlaceDailyEntity
+import com.revela.core.db.PlaceVisitEntity
 import com.revela.core.db.RevelaDatabase
 import com.revela.core.db.RollupWriter
 import com.revela.core.db.WatermarkEntity
@@ -74,7 +75,9 @@ class RollupRunner(
             fromTs = from.atStartOfDay(zoneId).minusHours(EDGE_HOURS).toInstant().toEpochMilli(),
             toTs = until.atStartOfDay(zoneId).plusHours(DayKeys.DAY_BOUNDARY_HOUR + EDGE_HOURS)
                 .toInstant().toEpochMilli(),
-            excluded = listOf(EventType.LOCATION_FIX, EventType.CALENDAR_EVENT),
+            excluded = listOf(
+                EventType.LOCATION_FIX, EventType.CALENDAR_EVENT, EventType.NOTIFICATION_REMOVED, EventType.CHECK_IN,
+            ),
         ).map { it.toRaw() }.distinct() // older versions could log the same event twice
 
         val days = from.toString()..<until.toString()
@@ -112,6 +115,7 @@ class RollupRunner(
             PlaceRollup.build(placed, zoneId).map {
                 PlaceDailyEntity(it.date, it.placeId, it.arrivalTs, it.departTs, it.dwellSeconds)
             },
+            PlaceRollup.visits(placed).map { PlaceVisitEntity(placeId = it.placeId, startTs = it.startTs, endTs = it.endTs) },
         )
     }
 

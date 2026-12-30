@@ -7,6 +7,8 @@ package com.revela.capture
  */
 class CaptureGraph(
     val usageStatsCollector: UsageStatsCollector,
+    /** Runs after each background capture, while the last minutes are fresh. */
+    val afterCapture: suspend () -> Unit = {},
 )
 
 interface CaptureGraphOwner {

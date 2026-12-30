@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.revela.analysis.InsightTypes
 import com.revela.app.AppContainer
+import com.revela.app.CheckIns
 import com.revela.app.R
 import kotlinx.coroutines.launch
 
@@ -78,6 +79,7 @@ fun RevelaRoot(container: AppContainer) {
                     Screen.Map -> {
                         val map by container.map.collectAsStateWithLifecycle()
                         val refreshing by container.refreshing.collectAsStateWithLifecycle()
+                        val question by container.checkIns.pending.collectAsStateWithLifecycle()
                         MapScreen(
                             state = map,
                             refreshing = refreshing,
@@ -85,6 +87,15 @@ fun RevelaRoot(container: AppContainer) {
                             onOpenLoop = { loopId = it.id; screen = Screen.Loop },
                             onOpenSettings = { screen = Screen.Settings },
                             onVerdict = container::judge,
+                            question = question?.let { q ->
+                                {
+                                    QuestionCard(
+                                        text = container.checkIns.text(q),
+                                        answers = q.kind.answers.map { a -> CheckIns.label(a) to { container.answer(q, a) } },
+                                        onSkip = { container.answer(q, null) },
+                                    )
+                                }
+                            },
                         )
                     }
                     Screen.Loop -> {

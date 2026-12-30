@@ -31,7 +31,15 @@ enum class EventType {
     // Phase 2
     NOTIFICATION,
     LOCATION_FIX,
+
+    /** No longer written (how busy a day is goes to day_signals); kept so older logs can be read. */
     CALENDAR_EVENT,
+
+    /** A notification left the shade; the payload says how. */
+    NOTIFICATION_REMOVED,
+
+    /** The owner's answer to one of Revela's questions. */
+    CHECK_IN,
 }
 
 enum class CollectorSource {
@@ -39,5 +47,6 @@ enum class CollectorSource {
     NOTIFICATION_LISTENER,
     LOCATION,
     CALENDAR,
+    CHECK_IN,
     DEBUG_SEED,
 }

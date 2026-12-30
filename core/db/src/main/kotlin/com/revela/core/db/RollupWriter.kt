@@ -28,8 +28,10 @@ class RollupWriter(private val db: RevelaDatabase) {
         }
     }
 
-    suspend fun replacePlaces(places: List<PlaceDailyEntity>) {
+    suspend fun replacePlaces(places: List<PlaceDailyEntity>, visits: List<PlaceVisitEntity>) {
         db.withTransaction {
+            db.placeVisitDao().clear()
+            db.placeVisitDao().insertAll(visits)
             db.placeDailyDao().clear()
             db.placeDailyDao().insertAll(places)
         }

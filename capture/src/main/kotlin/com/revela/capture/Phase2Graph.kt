@@ -13,6 +13,9 @@ class Phase2Graph(
     val notificationDebouncer: NotificationDebouncer = NotificationDebouncer(),
     val locationCollector: LocationCollector,
     val calendarCollector: CalendarCollector,
+    val stepsCollector: StepsCollector,
+    /** False while the owner has paused observation. */
+    val isEnabled: () -> Boolean = { true },
 )
 
 interface Phase2GraphOwner {

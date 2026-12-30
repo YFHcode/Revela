@@ -35,6 +35,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.revela.app.AppContainer
 import com.revela.capture.CaptureScheduler
+import com.revela.capture.Permissions
+import com.revela.capture.Phase2Scheduler
 import com.revela.insights.InsightsScheduler
 import com.revela.pipeline.RollupScheduler
 import kotlinx.coroutines.launch
@@ -96,10 +98,12 @@ fun SettingsScreen(
                             CaptureScheduler.ensureScheduled(context)
                             RollupScheduler.ensureScheduled(context)
                             InsightsScheduler.ensureScheduled(context)
+                            if (Permissions.hasAnySampled(context)) Phase2Scheduler.ensureScheduled(context)
                         } else {
                             CaptureScheduler.cancel(context)
                             RollupScheduler.cancel(context)
                             InsightsScheduler.cancel(context)
+                            Phase2Scheduler.cancel(context)
                         }
                     },
                 )
@@ -110,13 +114,13 @@ fun SettingsScreen(
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Signals", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Add notification-timing, location, and calendar sources to " +
-                        "unlock relationship and place insights.",
+                    "Notifications, places, calendar, steps and quick questions show what sets your " +
+                        "phone use off and what it changes. All optional.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Button(onClick = { onOpen(Screen.Sources) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Manage sources")
+                    Text("Choose signals")
                 }
                 OutlinedButton(onClick = { onOpen(Screen.ManageData) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Places & contacts")
@@ -273,7 +277,7 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingSwitch(
+internal fun SettingSwitch(
     title: String,
     description: String,
     checked: Boolean,

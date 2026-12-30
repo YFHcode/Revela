@@ -18,6 +18,7 @@ class UsageStatsCaptureWorker(
         }
         return try {
             owner.captureGraph.usageStatsCollector.collectOnce()
+            owner.captureGraph.afterCapture()
             Result.success()
         } catch (e: CancellationException) {
             throw e

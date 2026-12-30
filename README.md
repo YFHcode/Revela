@@ -13,11 +13,12 @@ milestone breakdown.
 Five tabs:
 
 - **Map** — how the phone pulls you in: the three to five strongest loops, from
-  the app you open to the app that holds you to what it adds up to, each with
-  its steps, hours, latest examples and how sure Revela is. Below it, the hours
-  you are most easily pulled in, kinds of sessions, what leads to what, how soon
-  you come back, and how evenings and nights go together. Mark anything "True
-  for me" or "Wrong"; the map follows
+  what sets them off to the app you open, the app that holds you and what it
+  adds up to, each with its steps, hours, latest examples and how sure Revela
+  is. Below it: who starts it, you or the phone; which apps and people bring you
+  back; how places, full days, walking, mood and nights go with your phone use;
+  what comes before you order, shop or travel; who you hear from more or less.
+  Mark anything "True for me" or "Wrong"; the map follows
 - **Today** — screen time so far compared with a usual day at the same hour,
   pickups, most used apps, and the past seven days
 - **Insights** — a short feed of findings you can check against your own life:
@@ -30,8 +31,12 @@ Five tabs:
 ## How it works
 
 - `:capture` appends usage events to an encrypted, append-only log every 15
-  minutes and whenever the app opens (optional: notification timing, places,
-  calendar)
+  minutes and whenever the app opens. Optional signals, each with its own
+  permission: notifications (app, sender, time, opened or swiped away), places,
+  planned minutes per day from the calendar, and steps per day
+- Quick questions (`CheckIns`, at most five a day, can be turned off) add what no
+  sensor knows: why you picked up the phone, how a long session left you, and
+  your energy in the morning
 - `:pipeline` folds the log into daily and hourly tables. It is incremental:
   opening the app re-reads the last couple of days, not the whole history.
   Bump `RollupRunner.RULES_VERSION` when the rules change to rebuild everything
@@ -41,7 +46,9 @@ Five tabs:
   patterns to make sure it does not invent any. `MapEngine` builds the map from
   episodes (app use with breaks under 30 seconds); every link must beat what the
   same hours of the same kind of day would give by chance, and `MapEngineTest`
-  holds it to that on 60 more people who open apps at random
+  holds it to that on 60 more people who open apps at random. `WhyEngine` adds
+  what surrounds the phone, compared with similar moments, days or people, and
+  has the same kind of test
 - `:insights` stores the feed and holds the OpenAI client. A card disappears
   when the data no longer supports it; dismissed cards stay dismissed
 
@@ -53,8 +60,9 @@ the screens to `app/build/screens`.
 - All raw data stays on this device, encrypted at rest.
 - Only the chat uses the network, and only `api.openai.com`; CI enforces both.
   It sends your question and rows from the summary tables, never raw events,
-  contacts or places. Every request is logged first, under Settings → What left
+  contacts, places, notifications, calendar, steps or your answers. Every request is logged first, under Settings → What left
   the device. Without a key there is no network traffic at all.
+- Message texts and calendar titles are never read.
 - No analytics, no telemetry, no accounts, no ads.
 
 ## Building

@@ -1,5 +1,6 @@
 package com.revela.capture
 
+import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.revela.core.model.CollectorSource
@@ -11,6 +12,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.security.MessageDigest
 
 /**
  * §5.2 — records communication TIMING metadata only. Persists package,
@@ -27,7 +29,9 @@ class RevelaNotificationListenerService : NotificationListenerService() {
         val graph = owner.phase2Graph
 
         // Skip ongoing/system notifications (music, downloads, foreground svcs).
-        if (sbn.isOngoing) return
+        if (sbn.isOngoing || !graph.isEnabled()) return
+        // "5 messages from 2 chats": the messages themselves arrive separately.
+        if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         val pkg = sbn.packageName ?: return
         if (pkg == applicationContext.packageName) return
 
@@ -48,7 +52,7 @@ class RevelaNotificationListenerService : NotificationListenerService() {
                         type = EventType.NOTIFICATION,
                         appPkg = pkg,
                         entityId = contactId,
-                        payload = JSONObject().put("k", key).toString(),
+                        payload = JSONObject().put("k", hash(key)).toString(),
                         source = CollectorSource.NOTIFICATION_LISTENER,
                     ),
                 ),
@@ -59,6 +63,38 @@ class RevelaNotificationListenerService : NotificationListenerService() {
             )
         }
     }
+
+    /** Whether it was opened, swiped away, or cleared by its app; nothing about what it said. */
+    override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap?, reason: Int) {
+        val how = when (reason) {
+            REASON_CLICK -> "tapped"
+            REASON_CANCEL, REASON_CANCEL_ALL -> "swiped"
+            REASON_APP_CANCEL, REASON_APP_CANCEL_ALL -> "app"
+            else -> return
+        }
+        val graph = (applicationContext as? Phase2GraphOwner ?: return).phase2Graph
+        if (sbn.isOngoing || !graph.isEnabled() || sbn.packageName == applicationContext.packageName) return
+        val now = System.currentTimeMillis()
+        scope.launch {
+            graph.eventLog.appendAndAdvance(
+                events = listOf(
+                    RawEvent(
+                        ts = now,
+                        type = EventType.NOTIFICATION_REMOVED,
+                        appPkg = sbn.packageName,
+                        payload = JSONObject().put("k", hash(sbn.key)).put("how", how).toString(),
+                        source = CollectorSource.NOTIFICATION_LISTENER,
+                    ),
+                ),
+                cursorKey = NOTIFICATION_WATERMARK,
+                cursorValue = now,
+            )
+        }
+    }
+
+    /** Enough to match arrival and removal; the key itself can contain a phone number. */
+    private fun hash(key: String): String = MessageDigest.getInstance("SHA-256").digest(key.toByteArray())
+        .take(6).joinToString("") { "%02x".format(it) }
 
     override fun onDestroy() {
         scope.cancel()

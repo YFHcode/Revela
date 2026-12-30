@@ -21,6 +21,25 @@ object PlaceRollup {
         val dwellSeconds: Int,
     )
 
+    data class Visit(val placeId: Long, val startTs: Long, val endTs: Long)
+
+    /**
+     * Whole stays. The phone samples rarely while it sleeps, so a few silent hours
+     * between two fixes at the same place still count as being there.
+     */
+    fun visits(fixes: List<PlacedFix>, maxGapMs: Long = 4 * 60 * 60 * 1000L): List<Visit> {
+        val out = mutableListOf<Visit>()
+        for (fix in fixes.sortedBy { it.ts }) {
+            val last = out.lastOrNull()
+            if (last != null && last.placeId == fix.placeId && fix.ts - last.endTs <= maxGapMs) {
+                out[out.lastIndex] = last.copy(endTs = fix.ts)
+            } else {
+                out += Visit(fix.placeId, fix.ts, fix.ts)
+            }
+        }
+        return out
+    }
+
     fun build(
         fixes: List<PlacedFix>,
         zone: ZoneId,

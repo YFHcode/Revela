@@ -1,8 +1,11 @@
 package com.revela.app.ui
 
 import android.annotation.SuppressLint
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,10 +14,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +72,20 @@ fun SectionCard(title: String? = null, @SuppressLint("ModifierParameter") modifi
                 Spacer(Modifier.height(12.dp))
             }
             content()
+        }
+    }
+}
+
+/** A question from Revela, answered with one tap. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun QuestionCard(text: String, answers: List<Pair<String, () -> Unit>>, onSkip: () -> Unit) {
+    SectionCard {
+        Text(text, style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(8.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            answers.forEach { (label, onClick) -> FilledTonalButton(onClick = onClick) { Text(label) } }
+            TextButton(onClick = onSkip) { Text("Skip") }
         }
     }
 }

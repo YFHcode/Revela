@@ -60,7 +60,26 @@ object InsightTypes {
     const val NIGHT_EFFECT = "night_effect"
     const val FOCUS = "focus"
 
-    val MAP = setOf(LOOP, LOOP_GONE, DOOR, CHAIN, SESSION_TYPES, WEAK_HOURS, WAY_OUT, COMING_BACK, NIGHT_EFFECT, FOCUS)
+    // What surrounds it (WhyEngine).
+    const val LEADING = "leading"
+    const val MESSAGE_TRIGGER = "message_trigger"
+    const val PERSON_TRIGGER = "person_trigger"
+    const val PERSON_OPENED = "person_opened"
+    const val IGNORED = "ignored"
+    const val REASONS = "reasons"
+    const val MOOD = "mood"
+    const val ENERGY = "energy"
+    const val PLACE_EFFECT = "place_effect"
+    const val ARRIVAL = "arrival"
+    const val DAY_LOAD = "day_load"
+    const val MOVEMENT = "movement"
+    const val DECISION = "decision"
+
+    val MAP = setOf(
+        LOOP, LOOP_GONE, DOOR, CHAIN, SESSION_TYPES, WEAK_HOURS, WAY_OUT, COMING_BACK, NIGHT_EFFECT, FOCUS,
+        LEADING, MESSAGE_TRIGGER, PERSON_TRIGGER, PERSON_OPENED, IGNORED, REASONS, MOOD, ENERGY, PLACE_EFFECT, ARRIVAL, DAY_LOAD,
+        MOVEMENT, DECISION, RELATIONSHIP_DRIFT, COMMS_TIMING, PLACE_RHYTHM,
+    )
 }
 
 /** A small bar chart that shows an insight's evidence. */

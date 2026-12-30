@@ -6,16 +6,21 @@ import com.revela.analysis.ContactDay
 import com.revela.analysis.ContactRef
 import com.revela.analysis.DayRow
 import com.revela.analysis.EarlyEngine
+import com.revela.analysis.Episodes
 import com.revela.analysis.HabitEngine
 import com.revela.analysis.HourRow
 import com.revela.analysis.InsightDraft
 import com.revela.analysis.MapEngine
+import com.revela.analysis.Night
 import com.revela.analysis.Nights
 import com.revela.analysis.PlaceDay
 import com.revela.analysis.PlaceEngine
 import com.revela.analysis.PlaceRef
 import com.revela.analysis.SeriesBuilder
 import com.revela.analysis.SessionRow
+import com.revela.analysis.Stay
+import com.revela.analysis.WhyEngine
+import com.revela.core.db.DaySignal
 import com.revela.core.db.EntityKind
 import com.revela.core.db.RevelaDatabase
 import com.revela.core.db.Verdict
@@ -32,7 +37,8 @@ import java.time.ZoneId
 
 /**
  * Reads rollup summaries, runs the insight engines (statistics only) and makes
- * the feed match their output. Never touches the raw event log, never the network.
+ * the feed match their output. Of the raw log it reads only notification times and
+ * the owner's answers; it never touches the network.
  */
 class AnalysisRunner(
     private val db: RevelaDatabase,
@@ -71,6 +77,7 @@ class AnalysisRunner(
                 .filterNot { AppPackages.isAlarmClock(it.appPkg) }
                 .map { SessionRow(it.appPkg, it.startTs, it.endTs) }
             val nights = Nights.find(sessions, zoneId)
+            val why = WhyEngine(appLabel, whyInput(sessions, nights, today, now, zoneId))
             HabitEngine(appLabel).generate(
                 HabitEngine.Input(
                     days = days,
@@ -90,13 +97,40 @@ class AnalysisRunner(
                     zone = zoneId,
                     confirmed = db.insightDao().keysWith(Verdict.TRUE).toSet(),
                     rejected = db.insightDao().keysWith(Verdict.WRONG).toSet(),
+                    trigger = why::triggerOf,
                 ),
-            )
+            ) + why.generate()
         }
 
         InsightWriter(db).replaceFeed(drafts + peopleAndPlaces(todayKey, now), now)
         db.watermarkDao().upsert(WatermarkEntity(LAST_RUN_KEY, now))
         db.watermarkDao().upsert(WatermarkEntity(VERSION_KEY, RULES_VERSION))
+    }
+
+    private suspend fun whyInput(sessions: List<SessionRow>, nights: List<Night>, today: LocalDate, now: Long, zoneId: ZoneId): WhyEngine.Input {
+        val from = today.minusDays(NIGHTS_DAYS)
+        val fromTs = from.atStartOfDay(zoneId).toInstant().toEpochMilli()
+        val contacts = db.trackedEntityDao().byKind(EntityKind.CONTACT).associate { it.id to it.displayName }
+        val signals = SignalReader(db)
+        // "3 messages from 2 chats" notifications are titled with the app itself.
+        val notices = signals.notices(fromTs).map { n ->
+            if (n.contactId != null && contacts[n.contactId] == appLabel(n.appPkg)) n.copy(contactId = null) else n
+        }
+        val days = db.daySignalDao().since(from.toString()).groupBy({ it.kind }, { it.date to it.value })
+        return WhyEngine.Input(
+            episodes = Episodes.build(sessions, zoneId).filter { it.dayKey < today.toString() },
+            todayKey = today.toString(),
+            now = now,
+            zone = zoneId,
+            nights = nights,
+            notices = notices,
+            contacts = contacts,
+            checkIns = signals.checkIns(),
+            stays = db.placeVisitDao().since(fromTs).map { Stay(it.placeId, it.startTs, it.endTs) },
+            places = db.trackedEntityDao().byKind(EntityKind.PLACE).associate { it.id to it.displayName },
+            busyMinutes = days[DaySignal.BUSY_MINUTES].orEmpty().toMap(),
+            steps = days[DaySignal.STEPS].orEmpty().toMap(),
+        )
     }
 
     private suspend fun peopleAndPlaces(todayKey: String, now: Long): List<InsightDraft> {
@@ -141,7 +175,7 @@ class AnalysisRunner(
 
     private companion object {
         /** Bump when insight rules change, so the feed is rebuilt on the next open. */
-        const val RULES_VERSION = 3L
+        const val RULES_VERSION = 4L
         const val VERSION_KEY = "analysis.rules_version"
         const val LAST_RUN_KEY = "analysis.last_run"
         const val STALE_AFTER_MS = 60 * 60 * 1000L

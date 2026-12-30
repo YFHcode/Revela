@@ -11,6 +11,9 @@
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
 
+    <!-- Only for Revela's own quick questions. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- Without this Android 11+ hides other apps, and their names and icons with them. -->
     <queries>
         <intent>
@@ -40,6 +43,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <receiver android:name=".CheckInReceiver" android:exported="false" />
     </application>
 
 </manifest>

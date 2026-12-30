@@ -1,6 +1,7 @@
 package com.revela.pipeline
 
 import androidx.room.Room
+import com.revela.core.db.EntityEraser
 import com.revela.core.db.EventEntity
 import com.revela.core.db.RevelaDatabase
 import com.revela.core.model.CollectorSource
@@ -88,6 +89,29 @@ class RollupRunnerTest {
         assertEquals(full.rows(), incremental.rows())
         assertTrue(full.daySummaryDao().all().size >= 40)
         assertTrue(full.usageDailyDao().all().none { it.appPkg == "home" })
+    }
+
+    @Test
+    fun `stays survive a sleeping phone, and deleting a place forgets where it was`() = runBlocking {
+        val db = database()
+        fun fix(minute: Int, lat: Double) = EventEntity(
+            ts = ts(start.plusMinutes(minute.toLong())), type = EventType.LOCATION_FIX, appPkg = null, entityId = null,
+            payload = """{"lat":$lat,"lon":-7.6,"acc":10}""", source = CollectorSource.LOCATION,
+        )
+        // Home, three silent hours at home, then somewhere else, twenty minutes apart.
+        val home = (0..14).map { fix(it * 20, 33.57) } + (0..14).map { fix(460 + it * 20, 33.57) }
+        val away = (0..29).map { fix(780 + it * 20, 33.60) }
+        db.eventDao().insertAll(home + away)
+        val now = ts(start.plusDays(3))
+        runner(db, now).runPlaces()
+
+        val visits = db.placeVisitDao().since(0)
+        assertEquals(2, visits.size)
+        assertEquals(home.first().ts to home.last().ts, visits[0].startTs to visits[0].endTs)
+
+        EntityEraser(db).erase(visits[0].placeId)
+        assertEquals(listOf(visits[1].placeId), db.placeVisitDao().since(0).map { it.placeId })
+        assertEquals("only its own fixes go", away.size, db.eventDao().ofType(EventType.LOCATION_FIX).size)
     }
 
     @Test

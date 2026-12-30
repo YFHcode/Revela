@@ -45,6 +45,33 @@ object AppPackages {
         "com.openai.chatgpt", "com.anthropic.claude", "com.google.android.apps.bard", "org.wikipedia",
     )
 
+    /** What opening this app usually leads to in the world outside, as "to ...", or null. */
+    fun decision(pkg: String): String? = when {
+        pkg in FOOD -> "order food"
+        pkg in SHOPPING -> "shop"
+        pkg in GOING -> "go somewhere"
+        else -> null
+    }
+
+    private val FOOD = setOf(
+        "com.ubercab.eats", "com.deliveroo.orderapp", "com.glovo", "com.justeat.app.fr", "com.justeat.app.uk",
+        "com.takeaway.android", "com.dd.doordash", "com.grubhub.android", "com.app.tgtg", "com.wolt.android",
+        "com.foodpanda.android", "com.talabat", "com.jumia.food", "com.mcdo.mcdonalds",
+    )
+
+    private val SHOPPING = setOf(
+        "com.amazon.mShop.android.shopping", "com.zzkko", "com.einnovation.temu", "com.alibaba.aliexpresshd",
+        "com.ebay.mobile", "de.zalando.mobile", "fr.vinted", "fr.leboncoin", "com.jumia.android", "ma.avito.orion",
+        "com.contextlogic.wish", "com.etsy.android", "com.hm.goe", "com.inditex.zara", "com.decathlon.app",
+        "com.cdiscount.android", "com.fnac.android", "com.backmarket", "com.asos.app", "com.sephora",
+    )
+
+    private val GOING = setOf(
+        "com.google.android.apps.maps", "com.waze", "com.ubercab", "ee.mtakso.client", "sinet.startup.inDriver",
+        "com.comuto", "com.vsct.vsc.mobile.horaireetresa.android", "com.citymapper.app.release",
+        "com.booking", "com.airbnb.android", "com.heetch", "com.careem.acma",
+    )
+
     private val KNOWN = mapOf(
         "com.whatsapp" to "WhatsApp",
         "com.netflix.mediaclient" to "Netflix",

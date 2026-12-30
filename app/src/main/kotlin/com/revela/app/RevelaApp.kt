@@ -51,7 +51,7 @@ class RevelaApp :
             InsightsScheduler.ensureScheduled(this)
 
             // Phase 2 sampling runs only if any of its sources are granted.
-            if (Permissions.hasForegroundLocation(this) || Permissions.hasCalendar(this)) {
+            if (Permissions.hasAnySampled(this)) {
                 Phase2Scheduler.ensureScheduled(this)
             }
         }

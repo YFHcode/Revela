@@ -2,6 +2,8 @@ package com.revela.app
 
 import android.content.Context
 import android.content.Intent
+import com.revela.analysis.CheckInAnswer
+import com.revela.analysis.CheckInQuestion
 import com.revela.analysis.HourRow
 import com.revela.analysis.InsightTypes
 import com.revela.capture.AndroidUsageEventSource
@@ -13,6 +15,7 @@ import com.revela.capture.LocationCollector
 import com.revela.capture.Permissions
 import com.revela.capture.Phase2Graph
 import com.revela.capture.Phase2Scheduler
+import com.revela.capture.StepsCollector
 import com.revela.capture.UsageStatsCollector
 import com.revela.core.db.DatabaseFactory
 import com.revela.core.db.DbKeyManager
@@ -77,11 +80,26 @@ class AppContainer(
                 source = AndroidUsageEventSource(appContext),
                 eventLog = eventLog,
             ),
+            afterCapture = {
+                if (settings.questionsEnabled) {
+                    pipelineGraph.rollupRunner.runOnce()
+                    checkIns.maybeAsk()
+                }
+            },
         )
+    }
+
+    val checkIns: CheckIns by lazy {
+        CheckIns(appContext, settings, { database }, { eventLog }, appInfo::label)
+    }
+
+    fun answer(question: CheckInQuestion, answer: CheckInAnswer?) {
+        scope.launch { checkIns.answer(question, answer) }
     }
 
     val phase2Graph: Phase2Graph by lazy {
         Phase2Graph(
+            isEnabled = { settings.captureEnabled },
             eventLog = eventLog,
             contactResolver = ContactResolver(database),
             locationCollector = LocationCollector(
@@ -91,8 +109,13 @@ class AppContainer(
             ),
             calendarCollector = CalendarCollector(
                 context = appContext,
-                eventLog = eventLog,
+                signals = { database.daySignalDao() },
                 hasPermission = { Permissions.hasCalendar(appContext) },
+            ),
+            stepsCollector = StepsCollector(
+                context = appContext,
+                signals = { database.daySignalDao() },
+                hasPermission = { Permissions.hasActivityRecognition(appContext) },
             ),
         )
     }
@@ -162,6 +185,7 @@ class AppContainer(
     fun refresh() {
         if (!_refreshing.compareAndSet(expect = false, update = true)) return
         now.value = System.currentTimeMillis()
+        checkIns.refresh()
         scope.launch {
             try {
                 if (settings.captureEnabled && Permissions.hasUsageAccess(appContext)) {

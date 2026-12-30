@@ -26,6 +26,12 @@ interface EventDao {
 
     @Query("SELECT * FROM events WHERE type = :type ORDER BY ts")
     suspend fun ofType(type: EventType): List<EventEntity>
+
+    @Query("SELECT * FROM events WHERE type = :type AND ts >= :fromTs ORDER BY ts")
+    suspend fun ofTypeSince(type: EventType, fromTs: Long): List<EventEntity>
+
+    @Query("DELETE FROM events WHERE id IN (:ids)")
+    suspend fun delete(ids: List<Long>)
 }
 
 @Dao
@@ -119,6 +125,9 @@ interface TrackedEntityDao {
     @Query("DELETE FROM place_daily WHERE place_id = :id")
     suspend fun deletePlaceDaily(id: Long)
 
+    @Query("DELETE FROM place_visits WHERE place_id = :id")
+    suspend fun deletePlaceVisits(id: Long)
+
     /** entity_ids uses a ",id,id," sentinel form so LIKE matches whole ids only. */
     @Query("DELETE FROM insights WHERE entity_ids LIKE '%,' || :id || ',%'")
     suspend fun deleteInsightsFor(id: Long)
@@ -152,6 +161,27 @@ interface PlaceDailyDao {
 
     @Query("SELECT * FROM place_daily ORDER BY date")
     suspend fun all(): List<PlaceDailyEntity>
+}
+
+@Dao
+interface PlaceVisitDao {
+    @Insert
+    suspend fun insertAll(rows: List<PlaceVisitEntity>)
+
+    @Query("DELETE FROM place_visits")
+    suspend fun clear()
+
+    @Query("SELECT * FROM place_visits WHERE end_ts >= :fromTs ORDER BY start_ts")
+    suspend fun since(fromTs: Long): List<PlaceVisitEntity>
+}
+
+@Dao
+interface DaySignalDao {
+    @Upsert
+    suspend fun upsert(rows: List<DaySignalEntity>)
+
+    @Query("SELECT * FROM day_signals WHERE date >= :from ORDER BY date")
+    suspend fun since(from: String): List<DaySignalEntity>
 }
 
 @Dao

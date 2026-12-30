@@ -2,6 +2,7 @@ package com.revela.app.ui
 
 import android.Manifest
 import android.content.Intent
+import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,6 +26,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,14 +36,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.revela.app.AppContainer
+import com.revela.app.CheckIns
 import com.revela.capture.Permissions
 import com.revela.capture.Phase2Scheduler
+import com.revela.capture.StepsCollector
 
 /**
- * Phase-2 capture sources (§4.2). Each is optional and independently
- * grantable; the app degrades gracefully with any subset. Message bodies are
- * never read (D7); locations are clustered on-device and only place labels
- * ever leave (D5/§3.3).
+ * What Revela may look at besides app use. Each is optional; the app works
+ * with any subset. Message bodies are never read (D7), and none of this
+ * reaches the AI chat (§3.3).
  */
 @Composable
 fun SourcesScreen(container: AppContainer, onBack: () -> Unit) {
@@ -51,13 +54,20 @@ fun SourcesScreen(container: AppContainer, onBack: () -> Unit) {
     var location by remember { mutableStateOf(Permissions.hasForegroundLocation(context)) }
     var background by remember { mutableStateOf(Permissions.hasBackgroundLocation(context)) }
     var calendar by remember { mutableStateOf(Permissions.hasCalendar(context)) }
+    var steps by remember { mutableStateOf(Permissions.hasActivityRecognition(context)) }
+    val stepsSupported = remember { StepsCollector.isSupported(context) }
+    var questions by remember { mutableStateOf(container.settings.questionsEnabled) }
+    var askedToNotify by rememberSaveable { mutableStateOf(false) }
+    var canNotify by remember { mutableStateOf(CheckIns.canNotify(context)) }
 
     fun refresh() {
         notif = Permissions.hasNotificationAccess(context)
         location = Permissions.hasForegroundLocation(context)
         background = Permissions.hasBackgroundLocation(context)
         calendar = Permissions.hasCalendar(context)
-        if (location || calendar) Phase2Scheduler.ensureScheduled(context)
+        steps = Permissions.hasActivityRecognition(context)
+        canNotify = CheckIns.canNotify(context)
+        if (Permissions.hasAnySampled(context) && container.settings.captureEnabled) Phase2Scheduler.ensureScheduled(context)
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -75,7 +85,7 @@ fun SourcesScreen(container: AppContainer, onBack: () -> Unit) {
     val backgroundLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { refresh() }
-    val calendarLauncher = rememberLauncherForActivityResult(
+    val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { refresh() }
 
@@ -86,19 +96,19 @@ fun SourcesScreen(container: AppContainer, onBack: () -> Unit) {
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        BackHeader("Sources", onBack)
+        BackHeader("Signals", onBack)
         Text(
-            "Optional signals that unlock relationship and place insights. Grant " +
-                "only what you're comfortable with — each works on its own.",
+            "These show what surrounds your phone use: what sets it off and what it changes. " +
+                "Each one is optional and works on its own. Solid findings take about three to four weeks.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
         SourceCard(
-            title = "Notification timing",
+            title = "Notifications",
             granted = notif,
-            description = "When (not what) you message, to reveal communication " +
-                "rhythms and relationship drift. Message contents are never read.",
+            description = "Which app and who sent it, when it arrived, and whether you opened it or swiped it away. " +
+                "Shows what pulls you in, who does, and who you hear from more or less. Messages are never read.",
             actionLabel = "Open notification access",
             onAction = {
                 context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -108,9 +118,8 @@ fun SourcesScreen(container: AppContainer, onBack: () -> Unit) {
         SourceCard(
             title = "Location",
             granted = location,
-            description = "Low-power fixes are clustered into significant places on " +
-                "this device. Only place labels and dwell times are used downstream — " +
-                "raw coordinates never leave the raw log.",
+            description = "Finds the places you spend time at, and how home, work and arriving somewhere change " +
+                "your loops. Your location never leaves this phone.",
             actionLabel = "Allow location",
             onAction = {
                 locationLauncher.launch(
@@ -121,7 +130,7 @@ fun SourcesScreen(container: AppContainer, onBack: () -> Unit) {
                 )
             },
         )
-        if (location && !background && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+        if (location && !background && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             SourceCard(
                 title = "Location in background",
                 granted = false,
@@ -135,11 +144,62 @@ fun SourcesScreen(container: AppContainer, onBack: () -> Unit) {
         SourceCard(
             title = "Calendar",
             granted = calendar,
-            description = "Recurring event titles and times as a signal for social " +
-                "and other patterns. Read-only.",
+            description = "How many hours of each day are planned, to compare full days with quiet ones. " +
+                "Titles and people in your calendar are never read.",
             actionLabel = "Allow calendar",
-            onAction = { calendarLauncher.launch(Manifest.permission.READ_CALENDAR) },
+            onAction = { permissionLauncher.launch(Manifest.permission.READ_CALENDAR) },
         )
+
+        if (stepsSupported) {
+            SourceCard(
+                title = "Steps",
+                granted = steps,
+                description = "Steps per day, to compare days when you move with days when you don't. " +
+                    "Counted on this phone, without an account.",
+                actionLabel = "Allow steps",
+                onAction = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) permissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                },
+            )
+        }
+
+        Card(Modifier.padding(bottom = 24.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                SettingSwitch(
+                    title = "Quick questions",
+                    description = "One tap each, at most five a day: why you picked up the phone, how a long session " +
+                        "left you, and your energy in the morning. Ignore any you like.",
+                    checked = questions,
+                    onCheckedChange = {
+                        questions = it
+                        container.settings.questionsEnabled = it
+                        container.checkIns.refresh()
+                    },
+                )
+                if (questions && !canNotify) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "Without notifications you only see a question if you open Revela at the right moment.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !askedToNotify) {
+                                askedToNotify = true
+                                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Allow Revela's notifications") }
+                }
+            }
+        }
     }
 }
 

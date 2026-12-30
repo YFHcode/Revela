@@ -21,11 +21,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.revela.app.ui.RevelaRoot
 import androidx.room.Room
+import com.revela.analysis.CheckInKind
 import com.revela.analysis.HourRow
 import com.revela.analysis.InsightTypes
 import com.revela.app.ui.InsightsScreen
 import com.revela.app.ui.LoopScreen
 import com.revela.app.ui.MapScreen
+import com.revela.app.ui.QuestionCard
 import com.revela.app.ui.RhythmScreen
 import com.revela.app.ui.Screen
 import com.revela.app.ui.TabBar
@@ -110,6 +112,10 @@ class ScreensTest {
         val map = MapState.build(insights, emptyList(), label)
         val slide = map.loops.single { it.entry == "com.whatsapp" && it.app == "com.google.android.youtube" }
         assertTrue("${slide.nightLater}", slide.nightLater!! > 15)
+        assertEquals("a message sets it off", "com.whatsapp", (slide.trigger as? Loop.Trigger.Message)?.app)
+        assertEquals("answers reach the map", false, map.feelings["com.google.android.youtube"])
+        assertTrue("${map.lead}", map.lead!!.phone in 1..40 && map.lead!!.you + map.lead!!.phone == 100)
+        assertTrue(insights.any { it.type == InsightTypes.REASONS })
         assertTrue(map.loops.any { it.isCheck && it.app == "com.whatsapp" })
         for (junk in listOf("com.", "Home", "launcher", "null", "NaN")) {
             assertEquals(emptyList<String>(), insights.map { it.text }.filter { junk in it })
@@ -123,7 +129,9 @@ class ScreensTest {
                     Shell(screen) {
                         when (screen) {
                             Screen.Today -> TodayScreen(today, topInsight(insights), false, false, { null }, {}, {})
-                            Screen.Map -> MapScreen(map, false, { null }, {}, {}, { _, _ -> })
+                            Screen.Map -> MapScreen(map, false, { null }, {}, {}, { _, _ -> }) {
+                                QuestionCard("Why did you just pick up the phone?", CheckInKind.WHY.answers.map { CheckIns.label(it) to {} }) {}
+                            }
                             Screen.Loop -> LoopScreen(slide, map, { null }, {}, { _, _ -> })
                             Screen.Insights -> InsightsScreen(insights, {}, {}, { _, _ -> })
                             else -> RhythmScreen(rhythm) { null }
@@ -176,6 +184,10 @@ class ScreensTest {
         draw("ask-empty")
         compose.onNodeWithText("Set up in settings").performClick()
         draw("settings")
+        tap("Choose signals")
+        draw("signals")
+        compose.onNodeWithText("Quick questions").assertExists()
+        back()
         tap("What left the device")
         compose.onNodeWithText("Nothing has been sent.").assertExists()
         back()

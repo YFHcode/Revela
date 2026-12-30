@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import kotlin.random.Random
 
 class CommsEngineTest {
 
@@ -47,24 +48,46 @@ class CommsEngineTest {
         assertTrue(drafts.none { it.type == InsightTypes.COMMS_TIMING })
     }
 
-    @Test
-    fun `a halving of weekly frequency is detected as drift`() {
-        // 6 weeks at ~14/week, then 6 weeks at ~4/week.
-        val days = buildList {
-            for (week in 0 until 12) {
-                val perDay = if (week < 6) 2 else 0
-                for (d in 0 until 7) {
-                    val date = start.plusDays((week * 7 + d).toLong()).toString()
-                    // front-load a few messages so weekly totals are 14 then ~4
-                    val count = if (week < 6) 2 else if (d < 4) 1 else 0
-                    add(ContactDay(date, 1L, count, hourHist(21, count)))
-                }
-            }
+    /** Daily counts for [size] days, written in bursts of days as people do. */
+    private fun bursts(seed: Int, size: Int, perWeek: (Int) -> Double): List<Int> {
+        val random = Random(seed)
+        var talking = false
+        return List(size) { day ->
+            talking = if (talking) random.nextDouble() < 0.6 else random.nextDouble() < 0.3
+            if (!talking) 0 else (0 until 40).count { random.nextDouble() < perWeek(day) / 3 / 40 }
         }
-        val drafts = engine.generate(days, contacts, "2026-09-01", now)
-        val drift = drafts.filter { it.type == InsightTypes.RELATIONSHIP_DRIFT }
-        assertEquals(1, drift.size)
-        assertTrue(drift.single().text.contains("less"))
+    }
+
+    private fun drift(vararg people: List<Int>): List<InsightDraft> {
+        val days = people.flatMapIndexed { id, counts ->
+            counts.mapIndexedNotNull { d, n -> if (n == 0) null else ContactDay(start.plusDays(d.toLong()).toString(), id + 1L, n, hourHist(21, n)) }
+        }
+        val names = people.indices.associate { it + 1L to ContactRef(it + 1L, listOf("Alice", "Bob")[it]) }
+        return engine.generate(days, names, "2026-12-30", now).filter { it.type == InsightTypes.RELATIONSHIP_DRIFT }
+    }
+
+    @Test
+    fun `drifting apart, going silent and getting closer are found`() {
+        fun found(headline: String, perWeek: (Int) -> Double) = (1..100).count { seed ->
+            val steady = bursts(seed, 140) { 12.0 }
+            val lines = drift(steady, bursts(1000 + seed, 140, perWeek)).filter { it.entityIds == ",2," }.map { it.text.lines().first() }
+            assertTrue("$lines", lines.all { it == headline })
+            lines.isNotEmpty()
+        }
+        val rates = listOf(
+            found("You hear less from Bob lately") { if (it < 112) 20.0 else 1.0 },
+            found("You hear less from Bob lately") { if (it < 112) 20.0 else 0.0 },
+            found("You hear more from Bob lately") { if (it < 112) 2.0 else 25.0 },
+        )
+        println("real drift found, of 100: $rates")
+        assertTrue("$rates", rates.all { it >= 70 })
+    }
+
+    @Test
+    fun `an unchanged friendship is not called drifting`() {
+        val claims = (1..600).sumOf { seed -> drift(bursts(seed, 140) { listOf(4.0, 10.0, 30.0)[seed % 3] }).size }
+        println("false drift claims: $claims of 600")
+        assertTrue("$claims of 600", claims <= 6)
     }
 
     @Test

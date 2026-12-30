@@ -56,7 +56,6 @@ private enum class Section(val title: String, val types: List<String>) {
             InsightTypes.HEAVY_DAY, InsightTypes.WEEKEND_APP, InsightTypes.QUICK_CHECKS,
         ),
     ),
-    PEOPLE("People and places", listOf(InsightTypes.RELATIONSHIP_DRIFT, InsightTypes.COMMS_TIMING, InsightTypes.PLACE_RHYTHM)),
 }
 
 /** Feed order: pinned first, then by section. Types this version no longer produces are left out. */

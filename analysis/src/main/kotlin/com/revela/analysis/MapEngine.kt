@@ -32,6 +32,8 @@ class MapEngine(private val label: (String) -> String) {
         val confirmed: Set<String> = emptySet(),
         /** Marked "wrong": left out, so the next strongest takes the place. */
         val rejected: Set<String> = emptySet(),
+        /** What usually sets these episodes off, if known; stored with the loop. */
+        val trigger: (List<Episode>) -> Map<String, Any?>? = { null },
     )
 
     private enum class Kind { PULL, CHECK }
@@ -55,7 +57,6 @@ class MapEngine(private val label: (String) -> String) {
     private lateinit var gapAfter: Map<Long, Long>
     private lateinit var before: Map<Long, Episode>
 
-    /** What counts as long for this person: the top fifth of their episodes, within 10 to 20 minutes. */
     private var longS = 0
 
     fun generate(input: Input): List<InsightDraft> {
@@ -67,8 +68,7 @@ class MapEngine(private val label: (String) -> String) {
         recent = all.filter { it.dayKey >= recentDays.first() }
         gapAfter = all.zipWithNext { a, b -> a.startTs to b.startTs - a.endTs }.toMap()
         before = all.zipWithNext { a, b -> b.startTs to a }.toMap()
-        val lengths = recent.map { it.seconds }.sorted()
-        longS = lengths[(lengths.size * 0.8).toInt().coerceAtMost(lengths.lastIndex)].coerceIn(600, 1200) / 60 * 60
+        longS = longThreshold(recent)
 
         val nightEffects = nightEffects()
         val loops = strongest(detect(recent))
@@ -203,6 +203,7 @@ class MapEngine(private val label: (String) -> String) {
             "lift" to found.excess?.lift,
             "sure" to sure,
             "trend" to trend(found.route),
+            "trigger" to input.trigger(episodes),
             "examples" to episodes.takeLast(3).reversed().map { e ->
                 mapOf("start" to e.startTs, "visits" to e.visits.map { listOf(it.appPkg, it.seconds) })
             },
@@ -540,6 +541,13 @@ class MapEngine(private val label: (String) -> String) {
     companion object {
         const val MIN_DAYS = 14
         const val RECENT_DAYS = 56
+
+        /** What counts as long for this person: the top fifth of their episodes, within 10 to 20 minutes. */
+        fun longThreshold(episodes: List<Episode>): Int {
+            val lengths = episodes.map { it.seconds }.sorted()
+            if (lengths.isEmpty()) return 600
+            return lengths[(lengths.size * 0.8).toInt().coerceAtMost(lengths.lastIndex)].coerceIn(600, 1200) / 60 * 60
+        }
         private const val TREND_DAYS = 28
         private const val MAX_LOOPS = 5
         private const val MIN_LOOP_COUNT = 12

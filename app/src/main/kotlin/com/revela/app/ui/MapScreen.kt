@@ -43,6 +43,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.revela.analysis.CheckInAnswer
+import com.revela.app.CheckIns
 import com.revela.app.Loop
 import com.revela.app.MapState
 import com.revela.app.R
@@ -60,6 +62,8 @@ fun MapScreen(
     onOpenLoop: (Loop) -> Unit,
     onOpenSettings: () -> Unit,
     onVerdict: (InsightEntity, Verdict?) -> Unit,
+    /** Shown above the map while Revela has something to ask. */
+    question: @Composable (() -> Unit)? = null,
 ) {
     LazyColumn(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
@@ -76,13 +80,14 @@ fun MapScreen(
                 if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
             }
         }
+        question?.let { item(key = "question") { it() } }
         if (state == null) return@LazyColumn
 
         if (state.loops.isEmpty()) {
             item {
                 SectionCard {
                     Text(
-                        if (state.findings.isEmpty()) {
+                        if (state.groups.isEmpty()) {
                             "Your map appears after two weeks of use. Until then, Today and Insights show what is known so far."
                         } else {
                             "No loop stands out yet. One appears here when the same path keeps repeating."
@@ -97,12 +102,16 @@ fun MapScreen(
                     FlowMap(state, icon, onOpenLoop)
                 }
             }
+            state.lead?.let { lead -> item(key = "lead") { LeadCard(lead) { onVerdict(lead.finding, it) } } }
             item(key = "loops") { SectionTitle("Your strongest loops") }
             items(state.loops, key = { it.id }) { loop -> LoopCard(loop, Modifier.animateItem()) { onOpenLoop(loop) } }
         }
-        if (state.findings.isNotEmpty()) {
-            item(key = "how") { SectionTitle("How it works") }
-            items(state.findings, key = { it.id }) { finding ->
+        if (state.loops.isEmpty()) {
+            state.lead?.let { lead -> item(key = "lead") { LeadCard(lead) { onVerdict(lead.finding, it) } } }
+        }
+        state.groups.forEach { (title, findings) ->
+            item(key = title) { SectionTitle(title) }
+            items(findings, key = { it.id }) { finding ->
                 FindingCard(finding, onVerdict = { onVerdict(finding, it) }, modifier = Modifier.animateItem())
             }
         }
@@ -126,6 +135,31 @@ private fun LoopCard(loop: Loop, modifier: Modifier, onClick: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { notes.forEach { Tag(it) } }
             }
         }
+    }
+}
+
+@Composable
+private fun LeadCard(lead: MapState.Lead, onVerdict: (Verdict?) -> Unit) {
+    SectionCard("Who's leading?") {
+        Row(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "You ${lead.you} percent, your phone ${lead.phone} percent" }) {
+            Column(Modifier.weight(1f)) {
+                Text("${lead.you}%", style = MaterialTheme.typography.headlineMedium)
+                Text("You start it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("${lead.phone}%", style = MaterialTheme.typography.headlineMedium)
+                Text("Your phone does", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth().height(12.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            listOf(lead.you to MaterialTheme.colorScheme.primary, lead.phone to MaterialTheme.colorScheme.outline).filter { it.first > 0 }
+                .forEach { (share, color) -> Surface(color = color, shape = RoundedCornerShape(4.dp), modifier = Modifier.weight(share.toFloat()).height(12.dp)) {} }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(lead.finding.text.substringAfter('\n'), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(8.dp))
+        VerdictRow(lead.finding.verdict, onVerdict)
     }
 }
 
@@ -153,7 +187,7 @@ private fun Tag(text: String) {
 /** An app that holds the owner (or keeps calling them back), with every loop that leads to it. */
 private class Hold(val app: String, val isCheck: Boolean, val loops: List<Loop>)
 
-/** Ways in on the left, what holds you in the middle, what it adds up to on the right. */
+/** What sets it off, ways in, what holds you, what it adds up to: left to right. The first column appears once it is known. */
 @Composable
 private fun FlowMap(state: MapState, icon: (String) -> Bitmap?, onOpenLoop: (Loop) -> Unit) {
     val holds = remember(state.loops) {
@@ -164,11 +198,14 @@ private fun FlowMap(state: MapState, icon: (String) -> Bitmap?, onOpenLoop: (Loo
         holds.flatMapIndexed { i, hold -> hold.loops.map { it.entry to i } }
             .groupBy({ it.first }, { it.second }).entries.sortedBy { it.value.average() }.map { it.key }
     }
+    val triggers = remember(state.loops) { state.loops.sortedBy { doors.indexOf(it.entry) }.map { it.trigger }.distinct() }
+    val showTriggers = triggers.any { it != null }
     val line = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
     val quiet = MaterialTheme.colorScheme.outlineVariant
 
     Row(Modifier.fillMaxWidth()) {
-        listOf("You open" to TextAlign.Start, "It holds you" to TextAlign.Center, "It adds up to" to TextAlign.End).forEach { (title, align) ->
+        (listOfNotNull("Sets it off".takeIf { showTriggers }) + listOf("You open", "It holds you", "It adds up to"))
+            .let { all -> all.mapIndexed { i, title -> title to if (showTriggers || i == 1) TextAlign.Center else if (i == 0) TextAlign.Start else TextAlign.End } }.forEach { (title, align) ->
             Text(
                 title,
                 style = MaterialTheme.typography.labelMedium,
@@ -180,9 +217,12 @@ private fun FlowMap(state: MapState, icon: (String) -> Bitmap?, onOpenLoop: (Loo
     }
     Spacer(Modifier.height(8.dp))
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val height = ROW * maxOf(holds.size, doors.size)
-        val middleX = (maxWidth - NODE) / 2
-        val rightX = maxWidth - EFFECT
+        val height = ROW * maxOf(holds.size, doors.size, if (showTriggers) triggers.size else 0)
+        val column = maxWidth / 4
+        val node = if (showTriggers) column else NODE
+        val doorX = if (showTriggers) column else 0.dp
+        val middleX = if (showTriggers) column * 2 else (maxWidth - NODE) / 2
+        val rightX = if (showTriggers) column * 3 else maxWidth - EFFECT
         fun y(index: Int, count: Int): Dp = height / count * index + (height / count - ROW) / 2
 
         Canvas(Modifier.fillMaxWidth().height(height)) {
@@ -199,14 +239,22 @@ private fun FlowMap(state: MapState, icon: (String) -> Bitmap?, onOpenLoop: (Loo
                 hold.loops.forEach { loop ->
                     val doorY = y(doors.indexOf(loop.entry), doors.size)
                     val width = (2 * sqrt(loop.perWeek)).coerceIn(2.0, 12.0).dp
-                    link((NODE + ICON) / 2 + GAP, doorY, middleX + (NODE - ICON) / 2 - GAP, holdY, true, width)
+                    link(doorX + (node + ICON) / 2 + GAP, doorY, middleX + (node - ICON) / 2 - GAP, holdY, true, width)
+                    if (showTriggers) {
+                        link((node + ICON) / 2 + GAP, y(triggers.indexOf(loop.trigger), triggers.size), doorX + (node - ICON) / 2 - GAP, doorY, loop.trigger != null, width)
+                    }
                 }
-                link(middleX + (NODE + ICON) / 2 + GAP, holdY, rightX, holdY, false, 2.dp)
+                link(middleX + (node + ICON) / 2 + GAP, holdY, rightX, holdY, false, 2.dp)
+            }
+        }
+        if (showTriggers) {
+            triggers.forEachIndexed { i, trigger ->
+                TriggerNode(trigger, state, icon, Modifier.offset(0.dp, y(i, triggers.size)).width(node))
             }
         }
         doors.forEachIndexed { i, door ->
             val name = door?.let(state::name) ?: "Anything"
-            Node(Modifier.offset(0.dp, y(i, doors.size)).width(NODE), name) {
+            Node(Modifier.offset(doorX, y(i, doors.size)).width(node), name) {
                 if (door != null) AppIcon(door, name, icon, ICON.value.toInt()) else AnyApp()
             }
         }
@@ -215,15 +263,16 @@ private fun FlowMap(state: MapState, icon: (String) -> Bitmap?, onOpenLoop: (Loo
             val name = state.name(hold.app)
             val stay = hold.loops.maxOf { it.staySeconds }
             Node(
-                Modifier.offset(middleX, y(i, holds.size)).width(NODE).clip(RoundedCornerShape(12.dp)).clickable(onClick = open)
+                Modifier.offset(middleX, y(i, holds.size)).width(node).clip(RoundedCornerShape(12.dp)).clickable(onClick = open)
                     .clearAndSetSemantics {
                         contentDescription = hold.loops.joinToString { it.finding.text.substringBefore('\n') }
                         onClick { open(); true }
                     },
                 name,
-                if (hold.isCheck) "again and again" else formatDuration(stay),
+                if (hold.isCheck) "on repeat" else formatDuration(stay),
             ) { AppIcon(hold.app, name, icon, ICON.value.toInt()) }
-            Effect(hold, Modifier.offset(rightX, y(i, holds.size)).width(EFFECT).height(ICON_CENTER * 2))
+            Effect(hold, state.feelings[hold.app].takeIf { !hold.isCheck }, // asked after long stays only
+                 Modifier.offset(rightX, y(i, holds.size)).width(if (showTriggers) column else EFFECT).height(ROW))
         }
         Spacer(Modifier.height(height))
     }
@@ -247,27 +296,46 @@ private fun Node(modifier: Modifier, name: String, detail: String? = null, conte
 }
 
 @Composable
-private fun AnyApp() {
+private fun TriggerNode(trigger: Loop.Trigger?, state: MapState, icon: (String) -> Bitmap?, modifier: Modifier) = when (trigger) {
+    is Loop.Trigger.Message -> state.name(trigger.app).let { name ->
+        Node(modifier, name, "${(trigger.share * 100).roundToInt()}% alert") { AppIcon(trigger.app, name, icon, ICON.value.toInt()) }
+    }
+    is Loop.Trigger.Reason -> Node(modifier, CheckIns.label(trigger.answer), "you said") { Symbol("“”") }
+    Loop.Trigger.Self -> Node(modifier, "Yourself", "no alert") { Symbol("•") }
+    null -> Node(modifier, "Unknown", "for now") { Symbol("?") }
+}
+
+@Composable
+private fun AnyApp() = Symbol("…")
+
+@Composable
+private fun Symbol(text: String) {
     Surface(color = MaterialTheme.colorScheme.outlineVariant, shape = RoundedCornerShape(10.dp), modifier = Modifier.size(ICON)) {
-        Box(contentAlignment = Alignment.Center) { Text("…", style = MaterialTheme.typography.titleMedium) }
+        Box(contentAlignment = Alignment.Center) { Text(text, style = MaterialTheme.typography.titleMedium) }
     }
 }
 
 @Composable
-private fun Effect(hold: Hold, modifier: Modifier) {
+private fun Effect(hold: Hold, better: Boolean?, modifier: Modifier) {
     val night = hold.loops.firstNotNullOfOrNull { it.nightLater }?.takeIf { it > 0 }
-    val (value, caption) = when {
-        hold.isCheck -> "${(hold.loops.sumOf { it.perWeek } / 7).roundToInt().coerceAtLeast(1)}× a day" to "back again"
-        night != null -> "+${formatDuration(night * 60)}" to "later nights"
-        else -> formatDuration(hold.loops.sumOf { it.weekSeconds }) to "a week"
-    }
-    Column(modifier.padding(start = 8.dp), verticalArrangement = Arrangement.Center) {
-        Text(value, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-        Text(caption, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    val effects = listOfNotNull(
+        if (hold.isCheck) "${(hold.loops.sumOf { it.perWeek } / 7).roundToInt().coerceAtLeast(1)}× a day" to "back again"
+        else formatDuration(hold.loops.sumOf { it.weekSeconds }) to "a week",
+        night?.let { "+${formatDuration(it * 60)}" to "later nights" },
+        better?.let { (if (it) "Better" else "Worse") to "how you feel" },
+    )
+    // Two fit; time spent is the least telling of the three.
+    Column(modifier.padding(start = 8.dp, top = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        effects.takeLast(2).forEach { (value, caption) ->
+            Column {
+                Text(value, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                Text(caption, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
+        }
     }
 }
 
-private val ROW = 96.dp
+private val ROW = 100.dp
 private val ICON = 44.dp
 private val ICON_CENTER = 28.dp
 private val NODE = 96.dp
@@ -370,6 +438,18 @@ private fun sureText(loop: Loop): String {
     return "$level It showed up on ${loop.daysSeen} of the last ${loop.daysTotal} days.$chance"
 }
 
+private fun triggerText(loop: Loop, state: MapState): String? = when (val t = loop.trigger) {
+    is Loop.Trigger.Message -> "a notification just before, ${(t.share * 100).roundToInt()}% of the time, mostly from ${state.name(t.app)}"
+    is Loop.Trigger.Reason -> when (t.answer) {
+        CheckInAnswer.BORED -> "boredom"
+        CheckInAnswer.REPLY -> "wanting to reply"
+        CheckInAnswer.NEED -> "needing something"
+        else -> "nothing you could name"
+    } + ", by your own answers (${t.count} of ${t.asked})"
+    Loop.Trigger.Self -> "nothing on the phone: you pick it up by yourself"
+    null -> null
+}
+
 private fun path(example: Loop.Example, state: MapState): String {
     val steps = example.visits.map { (pkg, seconds) -> "${state.name(pkg)} ${formatDuration(seconds.toDouble())}" }
     return if (steps.size <= 7) steps.joinToString(" → ") else (steps.take(3) + "${steps.size - 6} more" + steps.takeLast(3)).joinToString(" → ")
@@ -384,6 +464,10 @@ private fun Steps(loop: Loop, state: MapState, icon: (String) -> Bitmap?) {
             loop.againSeconds?.let { Step("You come back", "usually ${formatDuration(it)} later", null, "", icon) }
             Step("You look again", if (loop.staySeconds < 60) "for ${loop.staySeconds.roundToInt()} seconds" else "for ${formatDuration(loop.staySeconds)}", loop.app, app, icon)
         } else {
+            triggerText(loop, state)?.let { text ->
+                val from = (loop.trigger as? Loop.Trigger.Message)?.app
+                Step("What sets it off", text, from, from?.let(state::name) ?: "", icon)
+            }
             when (loop.entry) {
                 null -> Step("Way in", "different apps each time", null, "", icon)
                 loop.app -> Step("Way in", "you open $app straight away", loop.app, app, icon)
