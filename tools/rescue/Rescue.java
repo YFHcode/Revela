@@ -21,6 +21,16 @@ import javax.crypto.spec.GCMParameterSpec;
  *
  * Runs on the phone as that app (adb shell run-as), because the database
  * password is locked to it. Writes a zip to stdout; progress goes to stderr.
+ *
+ * Build: javac --release 8 against android.jar, then d8 --min-api 28. With
+ * classes.dex on the phone as /data/local/tmp/revela-rescue.dex:
+ *
+ *   adb shell chmod 444 /data/local/tmp/revela-rescue.dex
+ *   adb shell "run-as com.revela.app sh -c 'CLASSPATH=/data/local/tmp/revela-rescue.dex exec app_process
+ *     /system/bin Rescue /data/user/0/com.revela.app' | cat > /sdcard/Download/revela-history.zip"
+ *
+ * Android aborts on a dex file others may write to, hence chmod; and the app
+ * may not write to Downloads itself, hence the pipe.
  */
 public class Rescue {
 
@@ -57,7 +67,7 @@ public class Rescue {
         zip.finish();
         System.out.flush();
         if (System.out.checkError()) throw new IllegalStateException("Could not write the file (is the phone full?)");
-        System.err.println("RESCUE OK: " + db.length() / 1024 + " KB of history copied.");
+        System.err.println("RESCUE OK: " + (db.length() + wal.length()) / 1024 + " KB of history copied.");
     }
 
     private static String preference(File file, String pattern) throws Exception {
