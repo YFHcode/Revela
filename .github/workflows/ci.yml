@@ -21,6 +21,15 @@ jobs:
       - name: Build and test
         run: ./gradlew build
 
+      - name: Check database schemas are committed
+        run: |
+          # The build exports the current schema; migrations need every version in git.
+          changes=$(git status --porcelain core/db/schemas)
+          if [ -n "$changes" ]; then
+            echo "Database schema changed. Bump the version, add a migration, commit the schema:"
+            echo "$changes"; exit 1
+          fi
+
       - name: Enforce LLM-layer network containment (PLAN.md §3.3, D3/D4)
         run: |
           # INTERNET may be declared ONLY by the :insights module (the LLM layer).

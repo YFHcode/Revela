@@ -1,8 +1,14 @@
 package com.revela.core.db
 
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.RoomDatabase
 
+/**
+ * To change the schema: bump [Database.version], add an [AutoMigration] (or a
+ * hand-written one in [Migrations]), build, and commit the new file under
+ * `core/db/schemas`. Never edit the schema files of earlier versions.
+ */
 @Database(
     entities = [
         EventEntity::class,
@@ -20,6 +26,13 @@ import androidx.room.RoomDatabase
     ],
     version = 6,
     exportSchema = true,
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2),
+        // 2 -> 3 is in Migrations.kt
+        AutoMigration(from = 3, to = 4),
+        AutoMigration(from = 4, to = 5),
+        AutoMigration(from = 5, to = 6),
+    ],
 )
 abstract class RevelaDatabase : RoomDatabase() {
     abstract fun eventDao(): EventDao
