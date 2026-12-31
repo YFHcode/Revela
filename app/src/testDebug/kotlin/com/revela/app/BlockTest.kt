@@ -1,8 +1,12 @@
 package com.revela.app
 
+import android.Manifest
+import android.app.NotificationManager
+import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.provider.Settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
@@ -23,8 +27,12 @@ import com.revela.app.ui.theme.RevelaTheme
 import com.revela.capture.R
 import com.revela.capture.SiteBlock
 import com.revela.capture.SiteBlock.Answer
+import com.revela.capture.SiteRepair
 import com.revela.capture.WayOut
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -34,6 +42,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -110,6 +119,56 @@ class BlockTest {
     }
 
     @Test
+    fun `a stopped service is repaired if allowed, else reported`() = runTest {
+        val app = RuntimeEnvironment.getApplication()
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val list = Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        val own = ComponentName(app, "com.revela.capture.SiteService").flattenToString()
+        val other = "com.other/com.other.Reader"
+        fun enabled() = Settings.Secure.getString(app.contentResolver, list)
+        fun warned() = shadowOf(manager).size() > 0
+        Settings.Secure.putString(app.contentResolver, list, "$own:$other")
+        block.createCode("2580")
+
+        var works = false
+        val seen = mutableListOf<String>()
+        val alarm = BlockAlarm(app, block, backgroundScope) {
+            enabled().let { if (seen.lastOrNull() != it) seen += it }
+            // As Android does it: gone from the list once, the service is no longer taken for a crashed one.
+            works = works || seen.any { own !in it } && own in enabled()
+            works
+        }
+        alarm.checkNow()
+        assertFalse("nothing is blocked, so nothing is missing", warned())
+
+        block.turnOn("2580")
+        alarm.checkNow()
+        assertTrue("not allowed to repair", warned())
+        assertEquals("$own:$other", enabled())
+
+        shadowOf(app).grantPermissions(Manifest.permission.WRITE_SECURE_SETTINGS)
+        backgroundScope.launch { while (true) { enabled().let { if (seen.lastOrNull() != it) seen += it }; delay(500) } }
+        alarm.checkNow()
+        assertFalse(warned())
+        assertEquals("the other app's service stays", setOf(own, other), enabled().split(':').toSet())
+        assertTrue(seen.toString(), other in seen)
+
+        works = false
+        seen.clear()
+        launch { delay(2_000); works = true }
+        alarm.checkNow()
+        assertFalse("Android was quicker", warned())
+        assertTrue(own in seen.single())
+
+        works = false
+        seen.clear()
+        launch { delay(2_000); block.turnOff("2580") }
+        alarm.checkNow()
+        assertFalse("turned off with the code", warned())
+    }
+
+    @Test
     fun `from setting up to turning off`() {
         var access by mutableStateOf(BlockAccess(canSeeSites = false, protectedFromRemoval = false, otherBrowsers = listOf("Firefox", "Mi Browser")))
         var dark by mutableStateOf(false)
@@ -117,7 +176,7 @@ class BlockTest {
         compose.setContent {
             RevelaTheme(darkTheme = dark) {
                 Surface(color = MaterialTheme.colorScheme.background) {
-                    BlockContent(block, access, {}, {}, { access = access.copy(protectedFromRemoval = true) }, { turnedOff++ }, {})
+                    BlockContent(block, access, {}, {}, { access = access.copy(protectedFromRemoval = true) }, { turnedOff++ }, {}, repairCommand = SiteRepair.command(context))
                 }
             }
         }
@@ -146,6 +205,9 @@ class BlockTest {
         tap("Block this site")
         waitFor("reddit.com")
         draw("block-3-on")
+        access = access.copy(canSeeSites = false, autostart = BlockAccess.Autostart.OFF)
+        draw("block-6-stopped")
+        access = access.copy(canSeeSites = true, autostart = BlockAccess.Autostart.ALLOWED, repairs = true)
         dark = true
         draw("block-4-on-dark")
         dark = false

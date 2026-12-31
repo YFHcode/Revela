@@ -6,20 +6,59 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.revela.capture.Permissions
 import com.revela.capture.SiteBlock
+import com.revela.capture.SiteRepair
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
-/** Says so when sites should be blocked but Android no longer lets Revela see the browser. */
-class BlockAlarm(private val context: Context, private val block: SiteBlock) {
+/**
+ * Steps in when sites should be blocked but Android no longer runs the service that does it:
+ * repairs it if the owner has allowed that, and says so if not.
+ */
+class BlockAlarm(
+    private val context: Context,
+    private val block: SiteBlock,
+    private val scope: CoroutineScope,
+    private val works: () -> Boolean = { Permissions.hasSiteAccess(context) },
+) {
+    private val one = Mutex()
 
-    fun check() = if (block.state.value.on && !Permissions.hasSiteAccess(context)) warn() else cancel()
+    private val isDown get() = block.state.value.on && !works()
 
-    /** Known here before Android's own list says so. */
-    fun onService(running: Boolean) = if (!running && block.state.value.on) warn() else cancel()
+    fun check(): Job = scope.launch { checkNow() }
+
+    suspend fun checkNow() = one.withLock {
+        // Android starts the service a moment after the app, and usually brings it back by itself.
+        if (staysDown(if (SiteRepair.isAllowed(context)) SOON_S else PATIENCE_S) && SiteRepair.isAllowed(context)) {
+            SiteRepair.offAndOn(context)
+            // Turned off with the code in the meantime? Then nothing is left to repair, and nothing gets blocked.
+            staysDown(PATIENCE_S)
+        }
+        if (isDown) warn() else cancel()
+    }
+
+    private suspend fun staysDown(seconds: Int): Boolean {
+        repeat(seconds) {
+            if (!isDown) return false
+            delay(1_000)
+        }
+        return isDown
+    }
+
+    fun onService(running: Boolean) {
+        if (running) cancel() else check()
+    }
 
     fun cancel() = NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
 
@@ -33,7 +72,8 @@ class BlockAlarm(private val context: Context, private val block: SiteBlock) {
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_map)
             .setContentTitle("Blocking has stopped working")
-            .setContentText("Tap and switch Revela websites back on.")
+            .setContentText("Tap, open Revela websites, and switch it off and on again.")
+            .setStyle(NotificationCompat.BigTextStyle())
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -49,12 +89,19 @@ class BlockAlarm(private val context: Context, private val block: SiteBlock) {
     private companion object {
         const val CHANNEL = "blocking"
         const val NOTIFICATION_ID = 7
+        const val PATIENCE_S = 15
+
+        /** After an update Android may put the app to sleep ten seconds later. */
+        const val SOON_S = 4
     }
 }
 
 /** Runs right after an update. */
 class UpdatedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        (context.applicationContext as? RevelaApp)?.container?.blockAlarm?.check()
+        (context.applicationContext as? RevelaApp)?.container?.blockAlarm?.check() ?: return
+        // Keeps the app awake for as long as a receiver may; what takes longer goes on with the next capture.
+        val result = goAsync()
+        Handler(Looper.getMainLooper()).postDelayed(result::finish, 9_000)
     }
 }

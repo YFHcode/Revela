@@ -96,7 +96,7 @@ class AppContainer(
                 if (settings.questionsEnabled || testing) pipelineGraph.rollupRunner.runOnce()
                 if (testing) experiments.update(visible = false)
                 checkIns.maybeAsk()
-                blockAlarm.check()
+                blockAlarm.checkNow()
             },
         )
     }
@@ -111,7 +111,7 @@ class AppContainer(
 
     val siteBlock: SiteBlock by lazy { SiteBlock.of(appContext) }
 
-    val blockAlarm: BlockAlarm by lazy { BlockAlarm(appContext, siteBlock) }
+    val blockAlarm: BlockAlarm by lazy { BlockAlarm(appContext, siteBlock, scope) }
 
     val experimentText = ExperimentText { appInfo.label(it) }
 

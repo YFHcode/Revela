@@ -14,6 +14,14 @@
     <!-- Only for Revela's own quick questions and the daily plan of an experiment. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!--
+      Only the owner can give this one, from a computer. It lets SiteRepair switch the site
+      service off and on again when Android has stopped it while sites are blocked.
+    -->
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+
     <!-- Without this Android 11+ hides other apps, and their names and icons with them. -->
     <queries>
         <intent>

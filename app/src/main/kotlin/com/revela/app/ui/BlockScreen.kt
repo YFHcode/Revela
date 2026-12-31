@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -46,14 +48,26 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.revela.app.AppContainer
+import com.revela.capture.Autostart
 import com.revela.capture.BlockAdmin
 import com.revela.capture.Permissions
 import com.revela.capture.SiteBlock
+import com.revela.capture.SiteRepair
 import com.revela.core.model.SiteRules
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** What the phone allows at the moment. */
-data class BlockAccess(val canSeeSites: Boolean, val protectedFromRemoval: Boolean, val otherBrowsers: List<String>)
+data class BlockAccess(
+    val canSeeSites: Boolean,
+    val protectedFromRemoval: Boolean,
+    val otherBrowsers: List<String>,
+    /** Whether Revela may repair the blocking by itself. */
+    val repairs: Boolean = false,
+    val autostart: Autostart = Autostart.NOT_NEEDED,
+) {
+    enum class Autostart { NOT_NEEDED, ALLOWED, UNKNOWN, OFF }
+}
 
 @Composable
 fun BlockScreen(container: AppContainer, onBack: () -> Unit) {
@@ -61,21 +75,37 @@ fun BlockScreen(container: AppContainer, onBack: () -> Unit) {
     fun access() = BlockAccess(
         Permissions.hasSiteAccess(context), BlockAdmin.isOn(context),
         SiteBlock.otherBrowsers(context).map(container.appInfo::label).sorted(),
+        SiteRepair.isAllowed(context),
+        if (!Autostart.exists) BlockAccess.Autostart.NOT_NEEDED else when (Autostart.isAllowed(context)) {
+            true -> BlockAccess.Autostart.ALLOWED
+            false -> BlockAccess.Autostart.OFF
+            null -> BlockAccess.Autostart.UNKNOWN
+        },
     )
     var access by remember { mutableStateOf(access()) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         access = access()
         container.blockAlarm.check()
     }
+    LaunchedEffect(access.canSeeSites) {
+        while (!access.canSeeSites) { // it may come back by itself
+            delay(1_500)
+            access = access()
+        }
+    }
     val askForProtection = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { access = access() }
+
+    fun openAppInfo() = context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
 
     BlockContent(
         block = container.siteBlock,
         access = access,
         onAllow = { runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } },
-        onOpenAppInfo = {
-            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+        onOpenAppInfo = ::openAppInfo,
+        onAutostart = {
+            runCatching { context.startActivity(Autostart.settings) }.onFailure { openAppInfo() }
         },
+        repairCommand = SiteRepair.command(context),
         onProtect = { runCatching { askForProtection.launch(BlockAdmin.ask(context)) } },
         onTurnedOff = {
             BlockAdmin.turnOff(context)
@@ -104,6 +134,8 @@ fun BlockContent(
     onProtect: () -> Unit,
     onTurnedOff: () -> Unit,
     onBack: () -> Unit,
+    onAutostart: () -> Unit = {},
+    repairCommand: String = "",
 ) {
     val state by block.state.collectAsStateWithLifecycle()
     var task by remember { mutableStateOf<Task?>(null) }
@@ -136,11 +168,12 @@ fun BlockContent(
 
         if (!access.canSeeSites) SectionCard(if (state.on) "Blocking has stopped working" else "Let Revela see the browser") {
             Line(
-                if (state.on) "Android no longer lets Revela see your browser, so nothing is blocked right now. Switch Revela websites back on."
+                if (state.on) "Android has stopped the part of Revela that sees your browser, so nothing is blocked right now."
                 else "Revela blocks a site by reading its name in Chrome's address bar and leaving the page. That works on Wi-Fi, mobile data and VPN alike, in incognito too.",
             )
-            Line("Tap Allow, open Downloaded apps (or Installed apps), choose Revela websites and switch it on.")
-            Button(onClick = onAllow, modifier = Modifier.fillMaxWidth()) { Text("Allow") }
+            Line(if (state.on) "Tap Open, then Downloaded apps (or Installed apps), then Revela websites. Switch it on. If it already looks on, switch it off and on again."
+                else "Tap Allow, open Downloaded apps (or Installed apps), choose Revela websites and switch it on.",)
+            Button(onClick = onAllow, modifier = Modifier.fillMaxWidth()) { Text(if (state.on) "Open" else "Allow") }
             Spacer(Modifier.height(12.dp))
             Note("If Android says \"Restricted setting\": open Revela's app info, tap the menu at the top right, choose Allow restricted settings, then try again.")
             TextButton(onClick = onOpenAppInfo, contentPadding = PaddingValues(0.dp)) { Text("Open app info") }
@@ -148,7 +181,8 @@ fun BlockContent(
 
         if (access.canSeeSites || state.on) SectionCard(if (state.on) "Blocking is on" else "Blocking is off") {
             Line(
-                if (state.on) "Betting and porn sites close as soon as they open. Turning this off takes your code."
+                if (state.on && !access.canSeeSites) "It starts working again as soon as the step above is done. Turning it off takes your code."
+                else if (state.on) "Betting and porn sites close as soon as they open. Turning this off takes your code."
                 else "Turn it on to close betting and porn sites as soon as they open.",
             )
             if (state.on) OutlinedButton(onClick = { task = Task.TurnOff }, modifier = Modifier.fillMaxWidth()) { Text("Turn off with code") }
@@ -165,6 +199,24 @@ fun BlockContent(
             else {
                 Line("Without this, uninstalling Revela would end the blocking. Android calls it a device admin app. Revela gets no other power over your phone.")
                 Button(onClick = onProtect, modifier = Modifier.fillMaxWidth()) { Text("Protect") }
+            }
+        }
+
+        if (state.on) SectionCard("Keep it running") {
+            Line("Android can stop the blocking when Revela is updated or cleaned from memory.")
+            when (access.autostart) {
+                BlockAccess.Autostart.NOT_NEEDED -> Unit
+                BlockAccess.Autostart.ALLOWED -> Line("Autostart is on, so your phone may start it again.")
+                else -> {
+                    Line("Allow Autostart for Revela, so your phone may start it again. In Revela's app info, set the battery saver to No restrictions too.")
+                    Button(onClick = onAutostart, modifier = Modifier.fillMaxWidth()) { Text("Open Autostart") }
+                    TextButton(onClick = onOpenAppInfo, contentPadding = PaddingValues(0.dp)) { Text("Open app info") }
+                }
+            }
+            if (access.repairs) Line("Revela also repairs it by itself, within about 15 minutes or as soon as you open it.")
+            else {
+                Line("Revela can also repair it by itself. Android wants you to allow that once from a computer, with USB debugging on:")
+                SelectionContainer { Text(repairCommand, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace) }
             }
         }
 

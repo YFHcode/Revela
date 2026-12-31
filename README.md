@@ -57,7 +57,11 @@ Five tabs:
   carry in their names. While blocking is on the service also hears from other browsers, which
   it closes because it can't check them, and from Android's settings, where it leaves the two
   pages that would end the blocking. `SiteBlock` keeps a salted hash of the code; `BlockAdmin`,
-  a device admin without policies, keeps the app from being removed. What stays possible: safe
+  a device admin without policies, keeps the app from being removed. Android can leave the
+  service switched on without running it, after an update or a crash. `BlockAlarm` notices and
+  tells the owner to switch it off and on; `SiteRepair` does so itself once allowed with
+  `adb shell pm grant com.yfhcode.revela android.permission.WRITE_SECURE_SETTINGS`. On Xiaomi
+  phones Autostart has to be on for Android to restart it. What stays possible: safe
   mode, a computer with USB debugging, a factory reset, and browsers built into other apps
 - Quick questions (`CheckIns`, at most five a day, can be turned off) add what no
   sensor knows: why you picked up the phone, how a long session left you, and

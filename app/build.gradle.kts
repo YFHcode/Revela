@@ -16,8 +16,8 @@ android {
         applicationId = "com.yfhcode.revela"
         minSdk = 28
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.5.2"
+        versionCode = 9
+        versionName = "0.5.3"
     }
 
     // The permanent key lives outside git: keystore.properties (ignored) names it.
