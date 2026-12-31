@@ -24,7 +24,7 @@ data class Manual(val summary: String, val sections: List<Section>) {
             fun results(vararg outcomes: com.revela.analysis.TestAction) = settled.filter { it.design.action in outcomes && it.result!!.verdict == TestVerdict.CAUSE }
                 .map { Line(text.headline(it.design, it.result), Proof.CAUSE) }
 
-            val top = map.loops.filter { !it.isCheck }.groupBy { it.app }.mapValues { (_, l) -> l.sumOf { it.weekSeconds } }.maxByOrNull { it.value }
+            val top = map.loops.filter { !it.isCheck }.groupBy { it.app }.mapValues { (_, l) -> l.maxOf { it.appWeekSeconds } }.maxByOrNull { it.value }
             val summary = listOfNotNull(
                 map.lead?.let { "You start ${it.you}% of your sessions; your phone starts ${it.phone}%." },
                 top?.let { "${map.name(it.key)} holds you longest: ${formatDuration(it.value)} a week in long stays." },

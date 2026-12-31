@@ -162,6 +162,20 @@ class SitesTest {
     }
 
     @Test
+    fun `one site that holds the owner does not hide the rest of the browser`() = runBlocking {
+        SimulatedPhone(zone, now, days = 148, slidesInto = chrome).fill(db)
+        RollupRunner(db, { AppPackages.SYSTEM_UI }, { ts(now) }, { zone }).runOnce()
+        // One long stay in three is on the same site, the others are each on a different one.
+        db.sessionDao().since("2026-10-20").filter { it.appPkg == chrome }.forEachIndexed { i, s ->
+            val host = if (i % 3 == 0) "reddit.com" else "site$i.com"
+            db.siteDao().insert(SiteVisitEntity(host = host, isPrivate = false, browser = chrome, startTs = s.startTs + 900, endTs = s.endTs - 500))
+        }
+        analysis.runOnce(ts(now))
+        val apps = map().loops.map { it.app }
+        assertTrue("$apps", Sites.key("reddit.com") in apps && chrome in apps)
+    }
+
+    @Test
     fun `ignoring a site and deleting everything leave no trace`() = runBlocking {
         fill(recordedFrom = LocalDate.parse("2026-10-20"))
         analysis.runOnce(ts(now))

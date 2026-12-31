@@ -167,6 +167,32 @@ class MapEngineTest {
     }
 
     @Test
+    fun `an app reached in many ways counts with all of its long stays`() {
+        val random = Random(4)
+        val out = mutableListOf<SessionRow>()
+        for (d in 60 downTo 1) {
+            var t = today.minusDays(d.toLong()).atTime(9, 0).atZone(zone)
+            fun use(app: String, minutes: Double) {
+                val end = t.plusSeconds((minutes * 60).toLong())
+                out += SessionRow(app, t.toInstant().toEpochMilli(), end.toInstant().toEpochMilli())
+                t = end.plusSeconds(1)
+            }
+            fun rest() { t = t.plusMinutes(random.nextLong(20, 50)) }
+            // Two hours a day in the browser, after whichever app came first, and now and then directly.
+            for (first in WEIGHTS.keys.filter { it != "com.android.chrome" }.shuffled(random).take(4)) {
+                use(first, 0.5); use("com.android.chrome", 25.0 + random.nextInt(8)); rest()
+            }
+            if (d % 4 == 0) { use("com.android.chrome", 22.0); rest() }
+            // Five apps with less, but always opened directly.
+            for (app in listOf("one", "two", "three", "four", "five").shuffled(random).take(3)) { use(app, 22.0); rest() }
+            repeat(4) { use(WEIGHTS.keys.random(random), 1.0); rest() }
+        }
+        val loops = run(out).of(InsightTypes.LOOP)
+        assertEquals("Chrome holds you, whatever you opened first", loops.first().headline())
+        assertTrue("the others still fit in", loops.size > 2)
+    }
+
+    @Test
     fun `evenings that end later are linked to the app and shown in its loop`() {
         val drafts = run(life(3, Habits(chatToVideo = { _, h -> if (h in 20..22) 0.35 else 0.0 }, videoDelaysBed = 70)))
         val effect = drafts.of(InsightTypes.NIGHT_EFFECT).single { "YouTube" in it.text }

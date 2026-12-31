@@ -439,7 +439,7 @@ private fun Effect(hold: Hold, nightLater: Double?, better: Boolean?, modifier: 
     val night = nightLater?.takeIf { it > 0 }
     val effects = listOfNotNull(
         if (hold.isCheck) "${(hold.loops.sumOf { it.perWeek } / 7).roundToInt().coerceAtLeast(1)}× a day" to "back again"
-        else formatDuration(hold.loops.sumOf { it.weekSeconds }) to "a week",
+        else formatDuration(hold.loops.maxOf { it.appWeekSeconds }) to "a week",
         night?.let { "+${formatDuration(it * 60)}" to "later nights" },
         better?.let { (if (it) "Better" else "Worse") to "how you feel" },
     )
@@ -623,7 +623,8 @@ private fun Steps(loop: Loop, state: MapState, icon: (String) -> Bitmap?) {
             )
         }
         loop.returnSeconds?.let { Step("Next time", "you're back on the phone after ${formatDuration(it)}", null, "", icon) }
-        if (!loop.isCheck) Step("What it adds up to", "${formatDuration(loop.weekSeconds)} a week ${Sites.inside(loop.app, app)} this way", null, "", icon)
+        if (!loop.isCheck) Step("What it adds up to", "${formatDuration(loop.weekSeconds)} a week ${Sites.inside(loop.app, app)} this way" +
+            if (loop.appWeekSeconds >= loop.weekSeconds * 1.1) ", ${formatDuration(loop.appWeekSeconds)} with all other long stays there" else "", null, "", icon)
         loop.nightLater?.let { later ->
             val rest = loop.nightRestLess?.takeIf { it > 0 }?.let { ", and the phone rests ${formatDuration(it * 60)} less" } ?: ""
             Step("Your night", "evenings with $app end ${formatDuration(abs(later) * 60)} ${if (later > 0) "later" else "earlier"}$rest", null, "", icon)

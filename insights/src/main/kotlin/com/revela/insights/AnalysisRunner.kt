@@ -5,6 +5,7 @@ import com.revela.analysis.CheckInKind
 import com.revela.analysis.CommsEngine
 import com.revela.analysis.ContactDay
 import com.revela.analysis.ContactRef
+import com.revela.analysis.DayBook
 import com.revela.analysis.DayRow
 import com.revela.analysis.EarlyEngine
 import com.revela.analysis.Episodes
@@ -36,6 +37,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
+import org.json.JSONObject
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -144,8 +146,12 @@ class AnalysisRunner(
             .filter { names(it, Sites.key("")) || names(it, Sites.PRIVATE_BROWSING) }
         val loops = sites.filter { it.type == InsightTypes.LOOP }.sortedByDescending { it.confidence }.take(MAX_SITE_LOOPS)
         val found = sites.filter { it.type != InsightTypes.LOOP } + loops
-        // Once the sites are known, "the browser" no longer says anything.
-        val explained = found.map { it.type }.toSet()
+        // Once the sites are known, "the browser" no longer says anything, unless most of the time there is still open.
+        val shown = loops.map { JSONObject(it.statPayload).getString("app") }.toSet()
+        val inBrowser = Episodes.build(sessions, signals.zone).filter { it.dayKey < signals.todayKey && history.covers(it.dayKey) }
+            .map { e -> AppPackages.READABLE_BROWSERS.sumOf { e.secondsIn(it) } }.filter { it >= DayBook.SHORT_S }.sum()
+        val onShown = episodes.map { e -> shown.sumOf { e.secondsIn(it) } }.filter { it >= DayBook.SHORT_S }.sum()
+        val explained = found.map { it.type }.toSet() - setOfNotNull(InsightTypes.LOOP.takeIf { onShown * 2 < inBrowser })
         return apps.filterNot { it.type in explained && AppPackages.READABLE_BROWSERS.any { browser -> names(it, browser) } } + found
     }
 
@@ -224,7 +230,7 @@ class AnalysisRunner(
 
     private companion object {
         /** Bump when insight rules change, so the feed is rebuilt on the next open. */
-        const val RULES_VERSION = 6L
+        const val RULES_VERSION = 7L
         const val VERSION_KEY = "analysis.rules_version"
         const val LAST_RUN_KEY = "analysis.last_run"
         const val STALE_AFTER_MS = 60 * 60 * 1000L

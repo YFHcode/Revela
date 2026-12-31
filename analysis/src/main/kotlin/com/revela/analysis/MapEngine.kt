@@ -44,7 +44,8 @@ class MapEngine(private val label: (String) -> String) {
         val key get() = "${InsightTypes.LOOP}:${kind.name.lowercase()}:${entry ?: "any"}:$app"
     }
 
-    private class Found(val route: Route, val episodes: List<Episode>, val excess: Excess?)
+    /** [weight] is what a loop is ranked by, in seconds: for an app's first loop all long stays there, however they began. */
+    private class Found(val route: Route, val episodes: List<Episode>, val excess: Excess?, val weight: Int = episodes.sumOf { it.secondsIn(route.app) })
 
     private class NightEffect(val app: String, val later: Double, val restLess: Double, val draft: InsightDraft)
 
@@ -121,11 +122,18 @@ class MapEngine(private val label: (String) -> String) {
                 val excess = Stats.excess(cases, others, { it.moment }) { it.secondsIn(app) >= longS }
                 if (excess.z >= MIN_Z && excess.lift >= 1.5) routes += Found(route, episodes, excess)
             }
-            if (routes.isEmpty()) {
+            val total = held.sumOf { it.secondsIn(app) }
+            // Going straight there is the pattern only if that is how most of the time there begins.
+            val direct = routes.singleOrNull()?.takeIf { it.route.entry == app && it.route.key !in input.confirmed }
+            if (routes.isEmpty() || direct != null && direct.weight * 2 < total) {
                 val route = Route(Kind.PULL, null, app)
-                if (enough(route, held, MIN_LOOP_COUNT)) routes += Found(route, held, null)
+                if (enough(route, held, MIN_LOOP_COUNT)) {
+                    routes.clear()
+                    routes += Found(route, held, null)
+                }
             }
             found += routes.sortedByDescending { it.episodes.size }.take(2)
+                .mapIndexed { i, f -> if (i == 0) Found(f.route, f.episodes, f.excess, total) else f }
         }
 
         val returns = window.filter { justBefore(it) != null }
@@ -144,7 +152,7 @@ class MapEngine(private val label: (String) -> String) {
     /** The owner's confirmed loops first, then those that take the most time, with room for checking loops. */
     private fun strongest(found: List<Found>): List<Found> {
         val (checks, pulls) = found.partition { it.route.kind == Kind.CHECK }
-        val pullsRanked = pulls.sortedByDescending { f -> f.episodes.sumOf { it.secondsIn(f.route.app) } }
+        val pullsRanked = pulls.sortedByDescending { it.weight }
         val checksRanked = checks.sortedByDescending { it.episodes.size }
         val (sure, rest) = (pullsRanked.take(4) + checksRanked + pullsRanked.drop(4))
             .partition { it.route.key in input.confirmed }
@@ -199,6 +207,7 @@ class MapEngine(private val label: (String) -> String) {
             "staySeconds" to stay,
             "perWeek" to perWeek,
             "weekSeconds" to episodes.sumOf { it.secondsIn(app) } / weeks,
+            "appWeekSeconds" to recent.map { it.secondsIn(app) }.filter { it >= longS }.sum() / weeks,
             "hours" to hours,
             "peakHour" to peak.takeIf { peakShare >= 0.35 },
             "peakShare" to peakShare,
@@ -223,7 +232,7 @@ class MapEngine(private val label: (String) -> String) {
         return InsightDraft(
             type = InsightTypes.LOOP,
             dedupeKey = found.route.key,
-            confidence = (0.5 * (1 - 1 / (1 + perWeek * stay / 3600)) + rank).coerceIn(0.0, 1.0),
+            confidence = (0.5 * (1 - 1 / (1 + found.weight / weeks / 3600)) + rank).coerceIn(0.0, 1.0),
             windowStart = recent.first().startTs,
             windowEnd = input.now,
             statPayload = toJson(payload),
@@ -273,12 +282,13 @@ class MapEngine(private val label: (String) -> String) {
         val earlier = all.filter { it.dayKey < recentDays.first() }
         if (days.size - recentDays.size < TREND_DAYS) return emptyList()
         return strongest(detect(earlier)).filter { f -> current.none { it.route == f.route } }.mapNotNull { found ->
-            val counts = dailyCounts(found.route)
+            val (kind, entry, app) = found.route
+            // Long stays in an app have faded only if they have however they began.
+            val counts = dailyCounts(if (entry == app && kind == Kind.PULL) Route(kind, null, app) else found.route)
             val then = counts.dropLast(recentDays.size).average() * 7
             val now = counts.takeLast(TREND_DAYS).average() * 7
             if (then < 3 || now > then / 4) return@mapNotNull null
             if (Stats.mannWhitneyZ(counts.takeLast(TREND_DAYS), counts.dropLast(recentDays.size)) > -4) return@mapNotNull null
-            val (kind, entry, app) = found.route
             val name = when {
                 kind == Kind.CHECK -> "rechecking ${label(app)}"
                 entry == null || entry == app -> "long stays ${Sites.inside(app, label(app))}"

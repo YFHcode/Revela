@@ -23,6 +23,8 @@ data class Loop(
     val staySeconds: Double,
     val perWeek: Double,
     val weekSeconds: Double,
+    /** All long stays in [app], however they began. */
+    val appWeekSeconds: Double,
     val hours: List<Double>,
     val peakHour: Int?,
     val peakShare: Double,
@@ -73,6 +75,7 @@ data class Loop(
                 staySeconds = j.getDouble("staySeconds"),
                 perWeek = j.getDouble("perWeek"),
                 weekSeconds = j.getDouble("weekSeconds"),
+                appWeekSeconds = j.optDouble("appWeekSeconds", j.getDouble("weekSeconds")),
                 hours = List(hours.length()) { hours.getDouble(it) },
                 peakHour = number("peakHour")?.toInt(),
                 peakShare = j.getDouble("peakShare"),
