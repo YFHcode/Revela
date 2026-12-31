@@ -1,11 +1,13 @@
 package com.revela.app
 
+import com.revela.analysis.DayBook
 import com.revela.analysis.TestAction
 import com.revela.analysis.TestDesign
 import com.revela.analysis.TestOutcome
 import com.revela.analysis.TestResult
 import com.revela.analysis.TestVerdict
 import com.revela.app.ui.formatDuration
+import com.revela.core.model.AppPackages
 import com.revela.core.model.Sites
 import com.revela.insights.ExperimentProgress
 import kotlin.math.abs
@@ -29,6 +31,7 @@ class ExperimentText(private val label: (String) -> String) {
                 TestOutcome.PICKUPS -> "Without $app, would you pick up the phone less?"
                 else -> "Without $app, would you spend less time on the phone?"
             }
+            TestAction.SHORT -> "If you kept $app short, would you spend less time on the phone?"
         }
     }
 
@@ -37,6 +40,7 @@ class ExperimentText(private val label: (String) -> String) {
         TestAction.MUTE -> "Turn off ${label(d.app)}'s notifications"
         TestAction.EVENING -> "No ${label(d.app)} after ${clock(d.fromMinute!!)}"
         TestAction.CLOSED -> "Leave ${label(d.app)} closed"
+        TestAction.SHORT -> "Keep ${label(d.app)} under ${DayBook.SHORT_S / 60} minutes each time"
     }
 
     fun usual(d: TestDesign): String = when (d.action) {
@@ -52,9 +56,12 @@ class ExperimentText(private val label: (String) -> String) {
     }
 
     /** What to keep in mind before starting; null when there is nothing. */
-    fun caution(d: TestDesign): String? = if (d.action != TestAction.MUTE) null else {
-        "You won't be alerted to new messages on test days, so look when it suits you. Android may let you " +
+    fun caution(d: TestDesign): String? = when (d.action) {
+        TestAction.MUTE -> "You won't be alerted to new messages on test days, so look when it suits you. Android may let you " +
             "turn off messages only and keep calls: choose that if you need the calls."
+        TestAction.SHORT -> "Open it as often as you need. Its time adds up until you put the phone down." +
+            if (AppPackages.isMessaging(d.app)) " Take the calls you need, even if a long one means the plan wasn't kept that day." else ""
+        TestAction.EVENING, TestAction.CLOSED -> null
     }
 
     fun planTitle(p: ExperimentProgress): String {
@@ -75,6 +82,7 @@ class ExperimentText(private val label: (String) -> String) {
                 TestAction.MUTE -> if (p.soFar == 0) "Nothing from $app has come through so far." else "${count(p.soFar, "notification")} came through so far today."
                 TestAction.EVENING -> if (p.soFar == 0) "You haven't opened it since then." else "${formatDuration(p.soFar.toDouble())} ${inside(d.app)} since ${clock(d.fromMinute!!)}."
                 TestAction.CLOSED -> if (p.soFar == 0) "Kept so far." else "${formatDuration(p.soFar.toDouble())} ${inside(d.app)} so far today."
+                TestAction.SHORT -> if (p.soFar == 0) "You haven't opened it so far." else "Longest stay so far today: ${formatDuration(p.soFar.toDouble())}."
             }
             false -> if (d.action == TestAction.MUTE) {
                 if (p.soFar == 0) "If they're still off, turn them back on." else "They're coming through."
@@ -104,6 +112,7 @@ class ExperimentText(private val label: (String) -> String) {
                     TestOutcome.PICKUPS -> if (less) "$app causes about $size a day" else "Without $app, you pick up the phone more: about $size a day"
                     else -> if (less) "$app adds about $size a day to your phone time" else "Without $app, you spend $size more a day on the phone"
                 }
+                TestAction.SHORT -> if (less) "Long stays ${inside(d.app)} add about $size a day to your phone time" else "With $app kept short, you spend $size more a day on the phone"
             }
             TestVerdict.NO_EFFECT -> when (d.action) {
                 TestAction.MUTE -> "$app notifications don't change how often you pick up the phone"
@@ -113,6 +122,7 @@ class ExperimentText(private val label: (String) -> String) {
                     TestOutcome.PICKUPS -> "Without $app, you pick up the phone just as often"
                     else -> "Without $app, the time goes to other apps"
                 }
+                TestAction.SHORT -> "With $app kept short, the time goes to other apps"
             }
             TestVerdict.UNSURE -> "The answer isn't clear yet"
         }

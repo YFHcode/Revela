@@ -48,6 +48,8 @@ import java.time.ZoneId
 class AnalysisRunner(
     private val db: RevelaDatabase,
     private val appLabel: (String) -> String,
+    /** Whether the owner can open an app at all; parts of the phone and of other apps have no icon to tap. */
+    private val canOpen: (String) -> Boolean = { true },
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
 ) {
 
@@ -78,10 +80,15 @@ class AnalysisRunner(
             EarlyEngine().generate(SeriesBuilder.build(days, appDays, appLabel), firstUnlocks, todayKey, now)
         } else {
             val today = LocalDate.parse(todayKey)
-            val sessions = db.sessionDao().since(today.minusDays(NIGHTS_DAYS).toString())
+            val seen = db.sessionDao().since(today.minusDays(NIGHTS_DAYS).toString())
                 .filterNot { AppPackages.isAlarmClock(it.appPkg) }
                 .map { SessionRow(it.appPkg, it.startTs, it.endTs) }
-            val nights = Nights.find(sessions, zoneId)
+            val nights = Nights.find(seen, zoneId)
+            val passing = seen.map { it.appPkg }.toSet().filterNot(canOpen).toSet()
+            // What flashes by on the way from one app to the next is no stop of its own.
+            val sessions = seen.filterNot {
+                it.appPkg in AppPackages.SYSTEM_UI || it.appPkg in passing && it.endTs - it.startTs < Episodes.JOIN_MS
+            }
             val signals = whyInput(sessions, nights, today, now, zoneId)
             val why = WhyEngine(appLabel, signals)
             val confirmed = db.insightDao().keysWith(Verdict.TRUE).toSet()
@@ -217,7 +224,7 @@ class AnalysisRunner(
 
     private companion object {
         /** Bump when insight rules change, so the feed is rebuilt on the next open. */
-        const val RULES_VERSION = 5L
+        const val RULES_VERSION = 6L
         const val VERSION_KEY = "analysis.rules_version"
         const val LAST_RUN_KEY = "analysis.last_run"
         const val STALE_AFTER_MS = 60 * 60 * 1000L

@@ -47,7 +47,7 @@ data class Manual(val summary: String, val sections: List<Section>) {
                     ),
                     Section(
                         "What the phone steers",
-                        results(com.revela.analysis.TestAction.EVENING, com.revela.analysis.TestAction.CLOSED) +
+                        results(com.revela.analysis.TestAction.EVENING, com.revela.analysis.TestAction.CLOSED, com.revela.analysis.TestAction.SHORT) +
                             lines(InsightTypes.NIGHT_EFFECT, InsightTypes.MOOD, InsightTypes.DECISION, InsightTypes.ENERGY, InsightTypes.DAY_LOAD, InsightTypes.MOVEMENT, max = 5),
                         "Nothing clear yet.",
                     ),

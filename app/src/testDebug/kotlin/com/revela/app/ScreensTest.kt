@@ -167,6 +167,30 @@ class ScreensTest {
     }
 
     @Test
+    fun `parts of the phone that flash by are not on the map`() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), RevelaDatabase::class.java)
+            .allowMainThreadQueries().build()
+        SimulatedPhone(zone, now, days = 80).fill(db)
+        RollupRunner(db, { AppPackages.SYSTEM_UI }, { nowTs }, { zone }).runOnce()
+        val helper = "com.vendor.helper"
+        val used = db.sessionDao().since("2026-01-01")
+        db.sessionDao().insertAll(
+            used.filterIndexed { i, s -> s.appPkg == "com.facebook.orca" || i % 6 == 0 }
+                .map { it.copy(id = 0, appPkg = helper, startTs = it.endTs, endTs = it.endTs + 1_500, durationS = 1) },
+        )
+        suspend fun feed(canOpen: (String) -> Boolean) = db.run {
+            AnalysisRunner(this, AppPackages::fallbackName, canOpen) { zone }.runOnce(nowTs)
+            insightDao().feed().first().filter { it.type in InsightTypes.MAP }.map { it.text }
+        }
+        val name = AppPackages.fallbackName(helper)
+        assertTrue("the test has something to leave out", feed { true }.any { name in it })
+        val texts = feed { it != helper }
+        assertTrue("$texts", texts.none { name in it })
+        assertTrue(texts.any { it.startsWith("WhatsApp leads you to YouTube") })
+        db.close()
+    }
+
+    @Test
     fun `tabs, settings and the system back button lead where expected`() {
         val context = RuntimeEnvironment.getApplication()
         val container = AppContainer(context) {

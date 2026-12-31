@@ -36,6 +36,8 @@ data class Loop(
     val nightRestLess: Double?,
     val daysSeen: Int,
     val daysTotal: Int,
+    /** From how many seconds on a stay counts as long. */
+    val longSeconds: Int,
     /** How many times more often than chance, where that applies. */
     val lift: Double?,
     val sure: String,
@@ -82,6 +84,7 @@ data class Loop(
                 nightRestLess = number("nightRestLess"),
                 daysSeen = j.getInt("daysSeen"),
                 daysTotal = j.getInt("daysTotal"),
+                longSeconds = j.optInt("longSeconds", 600),
                 lift = number("lift"),
                 sure = j.getString("sure"),
                 trend = j.getString("trend"),
@@ -148,7 +151,7 @@ data class MapState(
     /** From the app that holds to what it adds up to. */
     fun effectProof(app: String, isCheck: Boolean): Proof = (
         if (isCheck) listOf(answer(TestAction.CLOSED, app, TestOutcome.PICKUPS))
-        else listOf(answer(TestAction.EVENING, app, TestOutcome.PHONE_DOWN), answer(TestAction.CLOSED, app, TestOutcome.PHONE_TIME))
+        else listOf(answer(TestAction.EVENING, app, TestOutcome.PHONE_DOWN), answer(TestAction.CLOSED, app, TestOutcome.PHONE_TIME), answer(TestAction.SHORT, app, TestOutcome.PHONE_TIME))
         ).map(::proof).let { p -> p.firstOrNull { it == Proof.CAUSE } ?: p.firstOrNull { it == Proof.NOT_CAUSE } ?: Proof.SEEN }
 
     /** Minutes later the phone goes down on evenings with [app]: as measured by an experiment, else as seen. */
@@ -171,7 +174,7 @@ data class MapState(
         return tests.filter { t ->
             t.result != null && when (t.design.action) {
                 TestAction.MUTE -> t.design.app in apps
-                TestAction.EVENING -> !loop.isCheck && t.design.app == loop.app
+                TestAction.EVENING, TestAction.SHORT -> !loop.isCheck && t.design.app == loop.app
                 TestAction.CLOSED -> if (t.design.target != null) t.design.app == loop.entry && t.design.target == loop.app else t.design.app == loop.app
             }
         }

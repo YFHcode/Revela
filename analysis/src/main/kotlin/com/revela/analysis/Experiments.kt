@@ -18,6 +18,9 @@ enum class TestAction {
 
     /** Leave an app closed all day. */
     CLOSED,
+
+    /** Keep every stay in an app short: for apps the owner can't do without for a day. */
+    SHORT,
 }
 
 /** What is measured. Every hypothesis is that the test days bring it down. Names are stored; do not rename. */
@@ -147,6 +150,9 @@ class DayBook(
         }
     }
 
+    /** The most seconds spent in [app] within one time on the phone. */
+    fun longestStay(app: String, day: LocalDate): Int = episodes[day.toString()].orEmpty().maxOfOrNull { it.secondsIn(app) } ?: 0
+
     /** Whether the plan was kept: null when unobserved. A few seconds by accident don't count. */
     fun followed(design: TestDesign, day: LocalDate, isTest: Boolean, usualNotices: Double): Boolean? {
         if (episodes[day.toString()] == null) return null
@@ -154,10 +160,13 @@ class DayBook(
             TestAction.MUTE -> notices(design.app, day).let { if (isTest) it <= maxOf(1.0, usualNotices * 0.25) else it > 0 || usualNotices < 3 }
             TestAction.EVENING, TestAction.CLOSED ->
                 if (!isKnown(design.app, day)) null else !isTest || seconds(design.app, day, design.fromMinute) < SLIP_S
+            TestAction.SHORT -> if (!isKnown(design.app, day)) null else !isTest || longestStay(design.app, day) < SHORT_S + SLIP_S
         }
     }
 
     companion object {
+        /** The longest stay [TestAction.SHORT] allows; the map calls nothing shorter a long stay. */
+        const val SHORT_S = 600
         const val SLIP_S = 180
     }
 }

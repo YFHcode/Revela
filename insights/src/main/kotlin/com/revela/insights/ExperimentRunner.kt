@@ -89,7 +89,7 @@ data class ExperimentProgress(
     val isTestDay: Boolean?,
     /** This round's days so far, today included. */
     val days: List<TestDay>,
-    /** Today so far: seconds in the app during the hours that count, or notifications from it. */
+    /** Today so far: seconds in the app during the hours that count, its longest stay, or notifications from it. */
     val soFar: Int,
 ) {
     val round: TestRound get() = experiment.rounds.last()
@@ -157,7 +157,13 @@ class ExperimentRunner(
         return ExperimentProgress(
             experiment, today, round.isTestDay(today),
             days = engine.second.days(today).filter { it.date >= round.start },
-            soFar = with(experiment.design) { if (action == TestAction.MUTE) book.notices(app, today) else book.seconds(app, today, fromMinute) },
+            soFar = with(experiment.design) {
+                when (action) {
+                    TestAction.MUTE -> book.notices(app, today)
+                    TestAction.SHORT -> book.longestStay(app, today)
+                    TestAction.EVENING, TestAction.CLOSED -> book.seconds(app, today, fromMinute)
+                }
+            },
         )
     }
 

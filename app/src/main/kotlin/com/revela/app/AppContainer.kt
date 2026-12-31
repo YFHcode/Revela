@@ -169,7 +169,7 @@ class AppContainer(
     val queryEngine: QueryEngine by lazy { QueryEngine(database, llmGateway, llmConfig, appInfo::label, appInfo::ignoredPackages) }
 
     val insightsGraph: InsightsGraph by lazy {
-        InsightsGraph(analysisRunner = AnalysisRunner(db = database, appLabel = appInfo::label))
+        InsightsGraph(analysisRunner = AnalysisRunner(db = database, appLabel = appInfo::label, canOpen = appInfo::canOpen))
     }
 
     // --- Screen state ------------------------------------------------------

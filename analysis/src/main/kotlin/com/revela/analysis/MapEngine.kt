@@ -58,10 +58,18 @@ class MapEngine(private val label: (String) -> String) {
     private lateinit var gapAfter: Map<Long, Long>
     private lateinit var before: Map<Long, Episode>
 
+    private lateinit var handovers: Handovers
+
+    /** The sessions with players and viewers still apart from the apps they belong to. */
+    private lateinit var separate: List<SessionRow>
+
     private var longS = 0
 
-    fun generate(input: Input): List<InsightDraft> {
-        this.input = input
+    fun generate(whole: Input): List<InsightDraft> {
+        val lately = LocalDate.parse(whole.todayKey).minusDays(RECENT_DAYS.toLong()).atStartOfDay(whole.zone).toInstant().toEpochMilli()
+        handovers = Handovers.find(whole.sessions.filter { it.startTs >= lately }) { DayKeys.dayKey(it, whole.zone) }
+        input = whole.copy(sessions = handovers.join(whole.sessions))
+        separate = whole.sessions.sortedBy { it.startTs }
         all = Episodes.build(input.sessions, input.zone).filter { it.dayKey < input.todayKey }
         days = all.map { it.dayKey }.distinct()
         if (days.size < MIN_DAYS) return emptyList()
@@ -172,15 +180,16 @@ class MapEngine(private val label: (String) -> String) {
         }
         val name = label(app)
         val often = times(perWeek)
+        val included = partsNamed(app, episodes)
         val (headline, detail) = when {
             kind == Kind.CHECK -> "You keep going back to $name" to
                 "$often you reopen it within 10 minutes of putting it down, for ${short(stay)}."
             entry == null -> "$name holds you, whatever you opened first" to
-                "$often you end up there for ${InsightFormat.duration(stay)}."
+                "$often you end up there for ${InsightFormat.duration(stay)}$included."
             entry == app -> "You go straight to $name and stay" to
-                "$often you open it first and stay for ${InsightFormat.duration(stay)}."
+                "$often you open it first and stay for ${InsightFormat.duration(stay)}$included."
             else -> "${label(entry)} leads you to $name" to
-                "$often you open ${label(entry)} first and end up ${Sites.inside(app, name)} for ${InsightFormat.duration(stay)}."
+                "$often you open ${label(entry)} first and end up ${Sites.inside(app, name)} for ${InsightFormat.duration(stay)}$included."
         }
         val payload = mapOf(
             "kind" to kind.name.lowercase(),
@@ -201,6 +210,7 @@ class MapEngine(private val label: (String) -> String) {
             "nightRestLess" to night?.restLess,
             "daysSeen" to daysSeen,
             "daysTotal" to recentDays.size,
+            "longSeconds" to longS,
             "lift" to found.excess?.lift,
             "sure" to sure,
             "trend" to trend(found.route),
@@ -219,6 +229,24 @@ class MapEngine(private val label: (String) -> String) {
             statPayload = toJson(payload),
             text = "$headline\n$detail",
         )
+    }
+
+    /** Names the players and viewers that a good part of the time in [app] was spent in. */
+    private fun partsNamed(app: String, episodes: List<Episode>): String {
+        val parts = handovers.parts(app)
+        if (parts.isEmpty()) return ""
+        val from = episodes.first().startTs
+        val times = episodes.map { it.startTs to it.endTs }
+        val seconds = HashMap<String, Long>()
+        var i = 0
+        for (s in separate.dropWhile { it.endTs < from }) {
+            while (i < times.size && times[i].second <= s.startTs) i++
+            if (i == times.size) break
+            if (s.startTs >= times[i].first && (s.appPkg == app || s.appPkg in parts)) seconds.merge(s.appPkg, s.endTs - s.startTs, Long::plus)
+        }
+        val total = seconds.values.sum()
+        val named = parts.filter { (seconds[it] ?: 0) * 5 >= total && total > 0 }.sortedByDescending { seconds[it] }.take(2)
+        return if (named.isEmpty()) "" else ", ${named.joinToString(" and ") { label(it) }} included"
     }
 
     private fun dailyCounts(route: Route): List<Double> {
@@ -269,7 +297,8 @@ class MapEngine(private val label: (String) -> String) {
 
     /** Apps that get opened for a moment, after which the time goes elsewhere. */
     private fun doors(): List<InsightDraft> {
-        fun strays(e: Episode) = e.seconds >= longS && e.secondsIn(e.first) < e.seconds / 2
+        fun strays(e: Episode) = e.seconds >= longS &&
+            e.secondsIn(e.first) + handovers.nextSteps(e.first).sumOf { e.secondsIn(it) } < e.seconds / 2
         return recent.groupBy { it.first }.mapNotNull { (app, cases) ->
             if (cases.count(::strays) < MIN_LOOP_COUNT) return@mapNotNull null
             val others = recent.filter { it.first != app }

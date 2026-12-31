@@ -134,6 +134,19 @@ class ExperimentEngineTest {
     }
 
     @Test
+    fun `a stay is short or long however it was put together`() {
+        val day = LocalDate.parse("2026-12-01")
+        fun at(minute: Int) = day.atTime(12, 0).atZone(zone).plusMinutes(minute.toLong()).toInstant().toEpochMilli()
+        fun book(vararg stays: Triple<String, Int, Int>) = DayBook(stays.map { SessionRow(it.first, at(it.second), at(it.third)) }, emptyList(), emptyList(), zone)
+        val short = TestDesign(TestAction.SHORT, "chat", TestOutcome.PHONE_TIME)
+        fun kept(book: DayBook) = book.followed(short, day, isTest = true, usualNotices = 0.0)
+        assertEquals("often is fine", true, kept(book(Triple("chat", 0, 9), Triple("chat", 20, 29), Triple("chat", 40, 49))))
+        assertEquals("not in between other apps", false, kept(book(Triple("chat", 0, 8), Triple("mail", 8, 9), Triple("chat", 9, 17))))
+        assertEquals(true, book(Triple("chat", 0, 40)).followed(short, day, isTest = false, usualNotices = 0.0))
+        assertNull("phone not seen", kept(DayBook(emptyList(), emptyList(), emptyList(), zone)))
+    }
+
+    @Test
     fun `without enough history or days there is no answer`() {
         val all = rounds(1, 1)
         assertNull(ExperimentEngine(life(1, all, history = 10), mute, all).evaluate())

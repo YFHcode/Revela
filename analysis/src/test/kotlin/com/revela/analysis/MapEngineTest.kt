@@ -15,7 +15,7 @@ class MapEngineTest {
 
     private val zone: ZoneId = ZoneId.of("Europe/Paris") // has a clock change inside the simulated months
     private val today: LocalDate = LocalDate.parse("2026-12-30")
-    private val names = mapOf("com.whatsapp" to "WhatsApp", "video" to "YouTube", "photos" to "Instagram", "mail" to "Gmail", "com.android.chrome" to "Chrome")
+    private val names = mapOf("com.whatsapp" to "WhatsApp", "video" to "YouTube", "photos" to "Instagram", "mail" to "Gmail", "com.android.chrome" to "Chrome", "anime" to "Anime", "player" to "Player")
 
     /** What a simulated owner does beyond opening apps at random. */
     private class Habits(
@@ -28,6 +28,10 @@ class MapEngineTest {
         val videoDelaysBed: Long = 0,
         /** Longest ordinary stay in one app, in seconds; most are far shorter. */
         val longestStay: Double = 1100.0,
+        /** Chance that an episode is an evening of anime, which plays in an app of its own. */
+        val anime: Double = 0.0,
+        /** Chance that the player is opened by itself instead. */
+        val playerAlone: Double = 0.0,
     )
 
     /**
@@ -60,6 +64,15 @@ class MapEngineTest {
                 if (again) {
                     use("com.whatsapp", random.nextLong(5, 40))
                     last = if (random.nextDouble() < 0.5) "com.whatsapp" else null
+                } else if (habits.anime > 0 && random.nextDouble() < habits.anime) {
+                    last = null
+                    if (random.nextDouble() >= habits.playerAlone) repeat(2) {
+                        use("anime", random.nextLong(20, 90))
+                        use("player", random.nextLong(500, 1300))
+                    }
+                    // Locked in the middle, and taken up again.
+                    t = t.plusSeconds(random.nextLong(60, 300))
+                    use("player", random.nextLong(300, 900))
                 } else {
                     var app = pick(t.hour)
                     val first = app
@@ -125,6 +138,32 @@ class MapEngineTest {
         val drafts = run(life(2, Habits(recheck = 0.6, mailToChrome = 0.6)))
         assertTrue(drafts.of(InsightTypes.LOOP).any { it.headline() == "You keep going back to WhatsApp" })
         assertTrue(drafts.of(InsightTypes.CHAIN).any { it.headline() == "After Gmail, you tend to open Chrome" })
+    }
+
+    @Test
+    fun `an app and the player it opens are one thing`() {
+        val drafts = run(life(13, Habits(anime = 0.06)))
+        val loop = drafts.of(InsightTypes.LOOP).single { ":anime" in it.dedupeKey }
+        assertEquals("You go straight to Anime and stay", loop.headline())
+        assertTrue(loop.text, loop.text.endsWith(", Player included."))
+        assertTrue(drafts.filter { it !== loop }.joinToString { it.text }, drafts.none { it !== loop && "Player" in it.text })
+        assertTrue(drafts.of(InsightTypes.DOOR).isEmpty())
+    }
+
+    @Test
+    fun `an app that is also opened by itself stays separate, and is still no trap`() {
+        val drafts = run(life(13, Habits(anime = 0.12, playerAlone = 0.7)))
+        assertTrue(drafts.none { "included" in it.text })
+        assertTrue(drafts.of(InsightTypes.DOOR).joinToString { it.text }, drafts.of(InsightTypes.DOOR).isEmpty())
+    }
+
+    @Test
+    fun `habits that lead from app to app are not joined`() {
+        for (seed in 1..10) {
+            val sessions = life(seed, Habits(chatToVideo = { _, _ -> 0.5 }, recheck = 0.3, mailToChrome = 0.8))
+            val joined = Handovers.find(sessions) { com.revela.core.model.DayKeys.dayKey(it, zone) }.partOf
+            assertTrue("$joined", joined.isEmpty())
+        }
     }
 
     @Test

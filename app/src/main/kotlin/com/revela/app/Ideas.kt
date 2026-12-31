@@ -37,9 +37,15 @@ object Ideas {
         }
         val doors = pulls.filter { (sitesKnown || !Sites.isSite(it.app)) && it.entry != null && it.entry != it.app && !AppPackages.isEssential(it.entry) }
             .map { Idea(TestDesign(TestAction.CLOSED, it.entry!!, TestOutcome.APP_TIME, target = it.app), it.finding.text.substringBefore('\n')) }
-        val holds = map.loops.filter { !AppPackages.isEssential(it.app) }.map {
-            val outcome = if (it.isCheck) TestOutcome.PICKUPS else TestOutcome.PHONE_TIME
-            Idea(TestDesign(TestAction.CLOSED, it.app, outcome), it.finding.text.substringBefore('\n'))
+        val holds = map.loops.mapNotNull {
+            val design = when {
+                !AppPackages.isEssential(it.app) -> TestDesign(TestAction.CLOSED, it.app, if (it.isCheck) TestOutcome.PICKUPS else TestOutcome.PHONE_TIME)
+                // Nobody should be out of reach for a day, but a stay can be cut short.
+                !it.isCheck && (AppPackages.isMessaging(it.app) || it.app in AppPackages.READABLE_BROWSERS) ->
+                    TestDesign(TestAction.SHORT, it.app, TestOutcome.PHONE_TIME)
+                else -> return@mapNotNull null
+            }
+            Idea(design, it.finding.text.substringBefore('\n'))
         }
 
         // The best of each kind first, so that the choice is a real one.

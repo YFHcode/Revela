@@ -27,6 +27,9 @@ class AppInfo(private val context: Context) {
         context.packageManager.getApplicationIcon(pkg).toBitmap(ICON_PX, ICON_PX)
     }.getOrNull()?.also { icons[pkg] = it }
 
+    /** Whether [pkg] has an icon to tap. False for uninstalled apps too. */
+    fun canOpen(pkg: String): Boolean = context.packageManager.getLaunchIntentForPackage(pkg) != null
+
     /** The home screen, system surfaces and Revela itself: not things you "use". */
     fun ignoredPackages(): Set<String> {
         val home = context.packageManager.resolveActivity(

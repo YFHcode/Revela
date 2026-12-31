@@ -90,7 +90,7 @@ fun MapScreen(
         modifier = Modifier.fillMaxSize(),
     ) {
         item {
-            TabHeader("Your map") {
+            TabHeader("Your map", overline = state?.loops?.maxOfOrNull { it.daysTotal }?.let(::period)) {
                 IconButton(onClick = onOpenSettings) {
                     Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings")
                 }
@@ -120,6 +120,14 @@ fun MapScreen(
             item(key = "flow") {
                 SectionCard {
                     FlowMap(state, icon, onOpenLoop)
+                    state.loops.filter { !it.isCheck }.maxByOrNull { it.daysTotal }?.let {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            "Time a week counts only stays of ${it.longSeconds / 60} minutes or more. Insights counts all use in the last four weeks.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
@@ -164,6 +172,9 @@ fun MapScreen(
         }
     }
 }
+
+/** How far back the map looks. */
+private fun period(days: Int) = "Last ${if (days < 14) "$days days" else "${(days / 7.0).roundToInt()} weeks"}"
 
 /** Said by findings that only go together; an experiment replaces it. */
 private const val UNPROVEN = " They go together; that doesn't prove one causes the other."

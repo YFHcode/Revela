@@ -21,7 +21,8 @@ Five tabs:
   Mark anything "True for me" or "Wrong"; the map follows. From here:
   - **Experiments** turn a link into a two-week test. Revela draws which days are
     test days, says each day what the plan is, checks whether it was kept, and
-    answers: cause, no effect, or not sure yet. Proven links look different on the map
+    answers: cause, no effect, or not sure yet. Messaging apps are never to be left
+    closed for a day, only kept under ten minutes each time. Proven links look different on the map
   - **Your manual** sums it all up on one page: triggers, traps, what the phone
     steers, what helps, what makes no difference
 - **Today** — screen time so far compared with a usual day at the same hour,
@@ -70,7 +71,9 @@ Five tabs:
   patterns to make sure it does not invent any. `MapEngine` builds the map from
   episodes (app use with breaks under 30 seconds); every link must beat what the
   same hours of the same kind of day would give by chance, and `MapEngineTest`
-  holds it to that on 60 more people who open apps at random. `WhyEngine` adds
+  holds it to that on 60 more people who open apps at random. The map covers eight
+  weeks. `Handovers` counts an app and the player or viewer it opens as one thing, and
+  what has no icon to tap and is gone within 30 seconds is left out. `WhyEngine` adds
   what surrounds the phone, compared with similar moments, days or people, and
   has the same kind of test
 - `ExperimentEngine` judges experiments. Every weekday is once a test day and once

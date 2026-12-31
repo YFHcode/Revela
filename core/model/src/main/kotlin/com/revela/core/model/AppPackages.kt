@@ -18,6 +18,10 @@ object AppPackages {
         "com.sec.android.app.launcher",
         "com.google.android.apps.nexuslauncher",
         "com.android.launcher3",
+        // Come with the phone and work for Facebook and Messenger in the background.
+        "com.facebook.appmanager",
+        "com.facebook.services",
+        "com.facebook.system",
     )
 
     /** Alarm clocks open themselves, so they say nothing about when or how a day starts. */
